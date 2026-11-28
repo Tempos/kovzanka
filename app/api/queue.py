@@ -12,13 +12,15 @@ from app.db import DBSession, get_db
 from app.inventory import revert_unfulfillable_calling_tickets
 from app.models import QueueItem, QueueStatus, User
 from app.schemas import CancelTicketRequest, CreateQueueRequest, ExtendSessionRequest, IssueStatusRequest, \
-    MassExtendRequest, \
-    QueueItemResponse, UpdateTicketRequest
+    MassExtendRequest, QueueItemResponse, UpdateTicketRequest
 from app.ws_manager import manager
 
 router = APIRouter(prefix="/api", tags=["API Endpoints"])
 
 ALLOWED_ISSUE_STATUSES = {"warning", "danger"}
+
+LACING = 5
+DEFAULT_DURATION = 60
 
 
 @router.websocket("/ws/queue")
@@ -260,17 +262,22 @@ async def update_status(item_id: int, status: QueueStatus, db: DBSession):
     is_calling = str(status) in [str(QueueStatus.CALLING), "CALLING", "ВИКЛИКАЄТЬСЯ"]
     was_not_calling = str(old_status) not in [str(QueueStatus.CALLING), "CALLING", "ВИКЛИКАЄТЬСЯ"]
 
+    was_not_served = str(old_status) not in [str(QueueStatus.SERVED), "SERVED", "ОБСЛУГОВУЄТЬСЯ"]
+    is_now_served = str(status) in [str(QueueStatus.SERVED), "SERVED", "ОБСЛУГОВУЄТЬСЯ"]
+
     if is_calling and not item.called_at:
         item.called_at = now
 
-    if status == QueueStatus.SERVED and not item.session_start:
+    if is_now_served and was_not_served:
+        duration = item.duration_minutes or DEFAULT_DURATION
         item.session_start = now
-        # Add 5 minutes lacing grace window before the main skating duration begins
-        item.session_end = now + timedelta(minutes=5 + item.duration_minutes)
+        item.overtime_stopped_at = None
+        # 5m entry lacing + skating duration + 5m exit unlacing buffer
+        item.session_end = now + timedelta(minutes=LACING + duration + LACING)
 
     db.commit()
 
-    if status == QueueStatus.SERVED:
+    if is_now_served:
         revert_unfulfillable_calling_tickets(db)
 
     db.refresh(item)
@@ -292,7 +299,7 @@ async def update_status(item_id: int, status: QueueStatus, db: DBSession):
 
 @router.post("/queue/{item_id}/skip-lacing", response_model=QueueItemResponse, dependencies=[Depends(verify_kasa2)])
 async def skip_lacing_window(item_id: int, db: Session = Depends(get_db)):
-    """Immediately ends the 5-minute lacing window and starts the main ice timer."""
+    """Immediately ends the 5-minute entry lacing window and starts the main ice timer."""
     if not (item := db.query(QueueItem).filter(QueueItem.id == item_id).first()):
         raise HTTPException(status_code=404, detail="Запис не знайдено")
 
@@ -300,7 +307,9 @@ async def skip_lacing_window(item_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Можна запустити лише для активного сеансу")
 
     now = datetime.now(timezone.utc)
-    item.session_end = now + timedelta(minutes=item.duration_minutes)
+    duration = item.duration_minutes or DEFAULT_DURATION
+    item.session_end = now + timedelta(minutes=duration + LACING)
+    item.overtime_stopped_at = None
 
     db.commit()
     db.refresh(item)
@@ -359,12 +368,14 @@ async def mass_extend_sessions(payload: MassExtendRequest, db: Session = Depends
         if str(item.status) in [str(QueueStatus.CALLING), "CALLING", "ВИКЛИКАЄТЬСЯ"]:
             item.called_at = (item.called_at + timedelta(minutes=minutes_to_add)) if item.called_at else now
         else:
-            item.duration_minutes += minutes_to_add
+            duration = item.duration_minutes or DEFAULT_DURATION
+            item.duration_minutes = duration + minutes_to_add
             if item.session_end:
                 item.session_end += timedelta(minutes=minutes_to_add)
             else:
                 item.session_start = item.session_start or now
-                item.session_end = now + timedelta(minutes=item.duration_minutes)
+                duration = int(str(item.duration_minutes)) if item.duration_minutes is not None else DEFAULT_DURATION
+                item.session_end = now + timedelta(minutes=LACING + duration + LACING)
 
             item.overtime_stopped_at = None
         updated_count += 1

@@ -149,40 +149,49 @@ function getSessionPhase(item, nowMs = Date.now()) {
     }
 
     if ((item.status === "ОБСЛУГОВУЄТЬСЯ" || item.status === "SERVED") && item.session_end) {
-        const rawEndMs = parseServerDate(item.session_end)?.getTime()
-        if (!rawEndMs) return null
+        const endMs = parseServerDate(item.session_end)?.getTime()
+        if (!endMs) return null
+        const lacingWindowMs = 5 * 60 * 1000
         const durationMs = (item.duration_minutes || 60) * 60 * 1000
-        const lacingEndMs = rawEndMs - durationMs
-        const endMs = rawEndMs + 5 * 60 * 1000
+        const exitLacingStartMs = endMs - lacingWindowMs
+        const entryLacingEndMs = exitLacingStartMs - durationMs
+        const freezePrefix = isFrozen ? "⏸️ " : ""
 
-        if (item.session_start && effectiveNow < lacingEndMs) {
+        if (item.session_start && effectiveNow < entryLacingEndMs) {
             return {
                 phase: "LACING",
-                label: `${isFrozen ? "⏸️" : "👟"} Перевзування вхід`,
-                time: formatMs(lacingEndMs - effectiveNow),
+                canSkip: true,
+                label: `${freezePrefix}👟 Перевзування вхід`,
+                time: formatMs(entryLacingEndMs - effectiveNow),
                 overdue: false,
                 frozen: isFrozen
             }
         }
 
-        if (effectiveNow >= rawEndMs && effectiveNow < endMs) {
+        if (effectiveNow >= exitLacingStartMs && effectiveNow < endMs) {
             return {
-                phase: "UNLACING",
-                label: `${isFrozen ? "⏸️" : "👟"} Перевзування вихід`,
+                phase: "LACING",
+                canSkip: false,
+                label: `${freezePrefix}👟 Перевзування вихід`,
                 time: formatMs(endMs - effectiveNow),
                 overdue: false,
                 frozen: isFrozen
             }
         }
 
-        const remaining = endMs - effectiveNow
+        const skatingRemainingMs = exitLacingStartMs - effectiveNow
+        const totalOverdueMs = effectiveNow - endMs
+        const isPastEnd = totalOverdueMs > 0
+        const displayMs = isPastEnd ? totalOverdueMs : Math.max(0, skatingRemainingMs)
+
         return {
             phase: "SKATING",
+            canSkip: false,
             label: isFrozen
-                ? (remaining > 0 ? "⏸️ Зупинено" : "⏸️ Overtime зафіксовано")
-                : (remaining > 0 ? "⛸️ На льоду" : "Час вийшов!"),
-            time: formatMs(Math.abs(remaining)),
-            overdue: remaining <= 0,
+                ? (!isPastEnd ? "⏸️ Зупинено" : "⏸️ Overtime зафіксовано")
+                : (!isPastEnd ? "⛸️ На льоду" : "Час вийшов!"),
+            time: formatMs(displayMs),
+            overdue: isPastEnd,
             frozen: isFrozen
         }
     }
@@ -193,19 +202,21 @@ function getRemainingTime(sessionEndIso, item = null, nowMs = Date.now()) {
     const end = parseServerDate(sessionEndIso)
     if (!end) return null
     const refNow = getEffectiveNow(item, nowMs)
-    const diffMs = (end.getTime() + 5 * 60 * 1000) - refNow
-    if (diffMs <= 0) {
-        const overdueMs = Math.abs(diffMs)
-        return "+" + formatMs(overdueMs)
-    }
-    return formatMs(diffMs)
+    const endMs = end.getTime()
+
+    if (refNow > endMs) {return "+" + formatMs(refNow - endMs)}
+
+    const exitLacingStartMs = endMs - 5 * 60 * 1000
+    if (refNow < exitLacingStartMs) {return formatMs(exitLacingStartMs - refNow)}
+
+    return formatMs(endMs - refNow)
 }
 
 function getOverdueTime(sessionEndIso, item = null, nowMs = Date.now()) {
     const end = parseServerDate(sessionEndIso)
     if (!end) return null
     const refNow = getEffectiveNow(item, nowMs)
-    const diffMs = refNow - (end.getTime() + 5 * 60 * 1000)
+    const diffMs = refNow - end.getTime()
     if (diffMs <= 0) return null
     return formatMs(diffMs)
 }
@@ -214,7 +225,7 @@ function isOverdue(sessionEndIso, item = null, nowMs = Date.now()) {
     if (!sessionEndIso) return false
     const end = parseServerDate(sessionEndIso)
     const refNow = getEffectiveNow(item, nowMs)
-    return end ? (refNow - (end.getTime() + 5 * 60 * 1000)) > 0 : false
+    return end ? (refNow - end.getTime()) > 0 : false
 }
 
 
@@ -237,7 +248,7 @@ function inventoryMixin() {
                 if (res.ok) {
                     const rawData = await res.json()
                     const sortedKeys = Object.keys(rawData).sort((a, b) =>
-                        a.localeCompare(b, undefined, {numeric: true, sensitivity: 'base'})
+                        a.localeCompare(b, undefined, {numeric: true, sensitivity: "base"})
                     )
                     const sortedInventory = {}
                     sortedKeys.forEach(key => { sortedInventory[key] = rawData[key] })

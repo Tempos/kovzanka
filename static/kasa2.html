@@ -32,11 +32,13 @@
                     <div x-show="problemTicketsCount > 0 || searchQuery" x-cloak class="absolute inset-y-0 right-1.5 flex items-center gap-1">
                         <div x-show="problemTicketsCount > 0" class="flex items-center gap-1" :title="'Замовлень з позначками: ' + problemTicketsCount">
                             <button type="button" x-show="warningTicketsCount > 0" @click="toggleIssueFilter('!')" title="Показати лише жовті (клік ще раз — скинути)"
-                                    :class="issueFilter === 'warning' ? 'ring-2 ring-inset ring-amber-500' : ''" class="px-1.5 py-0.5 rounded text-xs font-bold leading-4 bg-amber-100 text-amber-800 hover:bg-amber-200 transition">
+                                    :class="issueFilter === 'warning' ? 'ring-2 ring-inset ring-amber-500' : ''"
+                                    class="px-1.5 py-0.5 rounded text-xs font-bold leading-4 bg-amber-100 text-amber-800 hover:bg-amber-200 transition">
                                 🟡<span x-text="warningTicketsCount"></span>
                             </button>
                             <button type="button" x-show="dangerTicketsCount > 0" @click="toggleIssueFilter('!!')" title="Показати лише червоні (клік ще раз — скинути)"
-                                    :class="issueFilter === 'danger' ? 'ring-2 ring-inset ring-red-500' : ''" class="px-1.5 py-0.5 rounded text-xs font-bold leading-4 bg-red-100 text-red-700 hover:bg-red-200 transition">
+                                    :class="issueFilter === 'danger' ? 'ring-2 ring-inset ring-red-500' : ''"
+                                    class="px-1.5 py-0.5 rounded text-xs font-bold leading-4 bg-red-100 text-red-700 hover:bg-red-200 transition">
                                 🔴<span x-text="dangerTicketsCount"></span>
                             </button>
                         </div>
@@ -137,7 +139,8 @@
                         </td>
 
                         <td class="px-3 sm:px-6 py-4 whitespace-nowrap text-xs sm:text-sm font-mono font-bold">
-                            <div class="flex flex-col gap-1" x-data="{ get phase() { return getSessionPhase(item, now) }, get overdue() { return (item.status === 'ОБСЛУГОВУЄТЬСЯ' || item.status === 'SERVED') && !!item.session_end && isOverdue(item.session_end, item, now) } }">
+                            <div class="flex flex-col gap-1" x-data="{ get phase() { return getSessionPhase(item, now) },
+                                              get overdue() { return (item.status === 'ОБСЛУГОВУЄТЬСЯ' || item.status === 'SERVED') && !!item.session_end && isOverdue(item.session_end, item, now) } }">
                                 <!-- Phase 1: Calling (5 min arrival window) -->
                                 <template x-if="phase && phase.phase === 'CALLING'">
                                     <div class="flex flex-col">
@@ -146,22 +149,12 @@
                                     </div>
                                 </template>
 
-                                <!-- Phase 2a: Lacing (pre-session grace window) -->
+                                <!-- Phase 2: Lacing (entry & exit 5 min windows) -->
                                 <template x-if="phase && phase.phase === 'LACING'">
                                     <div class="flex flex-col">
                                         <div class="inline-flex items-center gap-1.5">
                                             <span class="px-2 py-0.5 rounded bg-teal-100 text-teal-800 border border-teal-200 text-xs" x-text="phase.label + ' ' + phase.time"></span>
-                                            <button @click="skipLacing(item.id)" title="Почати основний час катання зараз" class="px-1.5 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold transition">⏭ Старт</button>
-                                        </div>
-                                        <span class="text-[11px] text-blue-600 mt-0.5" x-text="sessionSummary(item)"></span>
-                                    </div>
-                                </template>
-
-                                <!-- Phase 2b: Unlacing (post-session 5-min window) -->
-                                <template x-if="phase && phase.phase === 'UNLACING'">
-                                    <div class="flex flex-col">
-                                        <div class="inline-flex items-center gap-1.5">
-                                            <span class="px-2 py-0.5 rounded bg-teal-100 text-teal-800 border border-teal-200 text-xs" x-text="phase.label + ' ' + phase.time"></span>
+                                            <button x-show="phase.canSkip" @click="skipLacing(item.id)" title="Почати основний час катання зараз" class="px-1.5 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold transition">⏭ Старт</button>
                                         </div>
                                         <span class="text-[11px] text-blue-600 mt-0.5" x-text="sessionSummary(item)"></span>
                                     </div>
