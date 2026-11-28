@@ -119,11 +119,12 @@ function formatSizesSummary(sizes, maxChars = 105) {
 }
 
 function getEffectiveNow(item, nowMs = Date.now()) {
+    const safeNowMs = nowMs < 10000000000 ? nowMs * 1000 : nowMs
     if (item && item.overtime_stopped_at) {
         const stoppedMs = parseServerDate(item.overtime_stopped_at)?.getTime()
         if (stoppedMs) return stoppedMs
     }
-    return nowMs
+    return safeNowMs
 }
 
 function getSessionPhase(item, nowMs = Date.now()) {
