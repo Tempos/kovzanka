@@ -149,16 +149,27 @@ function getSessionPhase(item, nowMs = Date.now()) {
     }
 
     if ((item.status === "ОБСЛУГОВУЄТЬСЯ" || item.status === "SERVED") && item.session_end) {
-        const endMs = parseServerDate(item.session_end)?.getTime()
-        if (!endMs) return null
+        const rawEndMs = parseServerDate(item.session_end)?.getTime()
+        if (!rawEndMs) return null
         const durationMs = (item.duration_minutes || 60) * 60 * 1000
-        const lacingEndMs = endMs - durationMs
+        const lacingEndMs = rawEndMs - durationMs
+        const endMs = rawEndMs + 5 * 60 * 1000
 
         if (item.session_start && effectiveNow < lacingEndMs) {
             return {
                 phase: "LACING",
-                label: isFrozen ? "⏸️ Перевзування" : "👟 Перевзування",
+                label: `${isFrozen ? "⏸️" : "👟"} Перевзування вхід`,
                 time: formatMs(lacingEndMs - effectiveNow),
+                overdue: false,
+                frozen: isFrozen
+            }
+        }
+
+        if (effectiveNow >= rawEndMs && effectiveNow < endMs) {
+            return {
+                phase: "UNLACING",
+                label: `${isFrozen ? "⏸️" : "👟"} Перевзування вихід`,
+                time: formatMs(endMs - effectiveNow),
                 overdue: false,
                 frozen: isFrozen
             }
@@ -182,7 +193,7 @@ function getRemainingTime(sessionEndIso, item = null, nowMs = Date.now()) {
     const end = parseServerDate(sessionEndIso)
     if (!end) return null
     const refNow = getEffectiveNow(item, nowMs)
-    const diffMs = end.getTime() - refNow
+    const diffMs = (end.getTime() + 5 * 60 * 1000) - refNow
     if (diffMs <= 0) {
         const overdueMs = Math.abs(diffMs)
         return "+" + formatMs(overdueMs)
@@ -194,7 +205,7 @@ function getOverdueTime(sessionEndIso, item = null, nowMs = Date.now()) {
     const end = parseServerDate(sessionEndIso)
     if (!end) return null
     const refNow = getEffectiveNow(item, nowMs)
-    const diffMs = refNow - end.getTime()
+    const diffMs = refNow - (end.getTime() + 5 * 60 * 1000)
     if (diffMs <= 0) return null
     return formatMs(diffMs)
 }
@@ -203,7 +214,7 @@ function isOverdue(sessionEndIso, item = null, nowMs = Date.now()) {
     if (!sessionEndIso) return false
     const end = parseServerDate(sessionEndIso)
     const refNow = getEffectiveNow(item, nowMs)
-    return end ? (refNow - end.getTime()) > 0 : false
+    return end ? (refNow - (end.getTime() + 5 * 60 * 1000)) > 0 : false
 }
 
 

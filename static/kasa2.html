@@ -25,20 +25,24 @@
             <div class="flex items-center space-x-3 w-full sm:w-auto justify-between sm:justify-end">
                 <div class="relative">
                     <!-- Search -->
-                    <input type="text" x-model="searchQuery" placeholder="Пошук" title="Пошук: №, телефон, розмір, коментар. Швидкі фільтри: ! — жовті, !! — червоні, !!! — усі позначені"
-                           class="pl-3 pr-24 py-1.5 border border-gray-300 rounded-md text-sm text-gray-700 bg-white shadow-sm focus:ring-2 focus:ring-blue-500 focus:outline-none w-56 sm:w-72">
+                    <input type="text" x-model="searchQuery" @keydown.escape="searchQuery = ''" placeholder="Пошук" title="Пошук: №, телефон, розмір, коментар. Швидкі фільтри: ! — жовті, !! — червоні, !!! — усі позначені"
+                           class="pl-3 pr-28 py-1.5 border border-gray-300 rounded-md text-sm text-gray-700 bg-white shadow-sm focus:ring-2 focus:ring-blue-500 focus:outline-none w-56 sm:w-72">
 
-                    <!-- Лічильники всередині поля пошуку: не займають місця в шапці, клік — фільтр -->
-                    <div x-show="problemTicketsCount > 0" x-cloak class="absolute inset-y-0 right-1.5 flex items-center gap-1" :title="'Замовлень з позначками: ' + problemTicketsCount">
-                        <button type="button" x-show="warningTicketsCount > 0" @click="toggleIssueFilter('!')" title="Показати лише жовті (клік ще раз — скинути)"
-                                :class="issueFilter === 'warning' ? 'ring-2 ring-inset ring-amber-500' : ''"
-                                class="px-1.5 py-0.5 rounded text-xs font-bold leading-4 bg-amber-100 text-amber-800 hover:bg-amber-200 transition">
-                            🟡<span x-text="warningTicketsCount"></span>
-                        </button>
-                        <button type="button" x-show="dangerTicketsCount > 0" @click="toggleIssueFilter('!!')" title="Показати лише червоні (клік ще раз — скинути)"
-                                :class="issueFilter === 'danger' ? 'ring-2 ring-inset ring-red-500' : ''"
-                                class="px-1.5 py-0.5 rounded text-xs font-bold leading-4 bg-red-100 text-red-700 hover:bg-red-200 transition">
-                            🔴<span x-text="dangerTicketsCount"></span>
+                    <!-- Лічильники та швидке очищення всередині поля пошуку -->
+                    <div x-show="problemTicketsCount > 0 || searchQuery" x-cloak class="absolute inset-y-0 right-1.5 flex items-center gap-1">
+                        <div x-show="problemTicketsCount > 0" class="flex items-center gap-1" :title="'Замовлень з позначками: ' + problemTicketsCount">
+                            <button type="button" x-show="warningTicketsCount > 0" @click="toggleIssueFilter('!')" title="Показати лише жовті (клік ще раз — скинути)"
+                                    :class="issueFilter === 'warning' ? 'ring-2 ring-inset ring-amber-500' : ''" class="px-1.5 py-0.5 rounded text-xs font-bold leading-4 bg-amber-100 text-amber-800 hover:bg-amber-200 transition">
+                                🟡<span x-text="warningTicketsCount"></span>
+                            </button>
+                            <button type="button" x-show="dangerTicketsCount > 0" @click="toggleIssueFilter('!!')" title="Показати лише червоні (клік ще раз — скинути)"
+                                    :class="issueFilter === 'danger' ? 'ring-2 ring-inset ring-red-500' : ''" class="px-1.5 py-0.5 rounded text-xs font-bold leading-4 bg-red-100 text-red-700 hover:bg-red-200 transition">
+                                🔴<span x-text="dangerTicketsCount"></span>
+                            </button>
+                        </div>
+                        <button type="button" x-show="searchQuery" @click="searchQuery = ''" title="Очистити пошук" aria-label="Очистити пошук"
+                                class="w-5 h-5 inline-flex items-center justify-center rounded text-gray-400 hover:text-gray-700 hover:bg-gray-100 text-xs font-bold transition">
+                            ✕
                         </button>
                     </div>
                 </div>
@@ -133,8 +137,7 @@
                         </td>
 
                         <td class="px-3 sm:px-6 py-4 whitespace-nowrap text-xs sm:text-sm font-mono font-bold">
-                            <div class="flex flex-col gap-1" x-data="{ get phase() { return getSessionPhase(item) },
-                                              get overdue() { return (item.status === 'ОБСЛУГОВУЄТЬСЯ' || item.status === 'SERVED') && !!item.session_end && isOverdue(item.session_end, item, now) } }">
+                            <div class="flex flex-col gap-1" x-data="{ get phase() { return getSessionPhase(item, now) }, get overdue() { return (item.status === 'ОБСЛУГОВУЄТЬСЯ' || item.status === 'SERVED') && !!item.session_end && isOverdue(item.session_end, item, now) } }">
                                 <!-- Phase 1: Calling (5 min arrival window) -->
                                 <template x-if="phase && phase.phase === 'CALLING'">
                                     <div class="flex flex-col">
@@ -143,12 +146,22 @@
                                     </div>
                                 </template>
 
-                                <!-- Phase 2: Lacing up (5 min grace window before ice time) -->
+                                <!-- Phase 2a: Lacing (pre-session grace window) -->
                                 <template x-if="phase && phase.phase === 'LACING'">
                                     <div class="flex flex-col">
                                         <div class="inline-flex items-center gap-1.5">
                                             <span class="px-2 py-0.5 rounded bg-teal-100 text-teal-800 border border-teal-200 text-xs" x-text="phase.label + ' ' + phase.time"></span>
                                             <button @click="skipLacing(item.id)" title="Почати основний час катання зараз" class="px-1.5 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold transition">⏭ Старт</button>
+                                        </div>
+                                        <span class="text-[11px] text-blue-600 mt-0.5" x-text="sessionSummary(item)"></span>
+                                    </div>
+                                </template>
+
+                                <!-- Phase 2b: Unlacing (post-session 5-min window) -->
+                                <template x-if="phase && phase.phase === 'UNLACING'">
+                                    <div class="flex flex-col">
+                                        <div class="inline-flex items-center gap-1.5">
+                                            <span class="px-2 py-0.5 rounded bg-teal-100 text-teal-800 border border-teal-200 text-xs" x-text="phase.label + ' ' + phase.time"></span>
                                         </div>
                                         <span class="text-[11px] text-blue-600 mt-0.5" x-text="sessionSummary(item)"></span>
                                     </div>

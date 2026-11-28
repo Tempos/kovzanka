@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.models import QueueItem, QueueStatus, SkateInventory
 
+UNLACING_MINUTES = 5
+
 
 def init_inventory_db(db_session):
     """Ensures all default sizes exist, respecting intentional deletions."""
@@ -192,7 +194,7 @@ def _process_queue_items(active_items: List[Any], inventory: Dict[str, Dict[str,
 def _process_served_items(
         active_items: List[Any], inventory: Dict[str, Dict[str, Any]], current_time: datetime
 ) -> Dict[str, List[datetime]]:
-    """Accumulates items currently in use and tracks session end times."""
+    """Accumulates items currently in use and tracks session end times (including unlacing)."""
     served_statuses = ("ОБСЛУГОВУЄТЬСЯ", "SERVED", "QueueStatus.SERVED")
     size_end_times: Dict[str, List[datetime]] = {}
 
@@ -202,10 +204,11 @@ def _process_served_items(
             continue
 
         if item.session_end:
-            end_time = item.session_end if item.session_end.tzinfo else item.session_end.replace(tzinfo=timezone.utc)
+            base_end = item.session_end if item.session_end.tzinfo else item.session_end.replace(tzinfo=timezone.utc)
+            end_time = base_end + timedelta(minutes=UNLACING_MINUTES)
         else:
             duration = getattr(item, "duration_minutes", 0) or 0
-            end_time = current_time + timedelta(minutes=duration)
+            end_time = current_time + timedelta(minutes=duration + UNLACING_MINUTES)
 
         for raw_size in item.shoe_sizes if isinstance(item.shoe_sizes, list) else []:
             size_key = _resolve_size_key(raw_size, inventory)

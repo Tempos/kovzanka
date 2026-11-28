@@ -59,13 +59,24 @@ function kasa2App() {
             }
         },
         sortItems(items) {
-            const statusOrder = {"ЧЕКАЄ": 0, "WAITING": 0, "ВИКЛИКАЄТЬСЯ": 1, "CALLING": 1, "ОБСЛУГОВУЄТЬСЯ": 2, "SERVED": 2}
+            const statusOrder = {
+                "ЧЕКАЄ": 0,
+                "WAITING": 0,
+                "ВИКЛИКАЄТЬСЯ": 1,
+                "CALLING": 1,
+                "ОБСЛУГОВУЄТЬСЯ": 2,
+                "SERVED": 2
+            }
             const keyOf = (item) => {
                 switch (this.sortColumn) {
-                    case "phone": return item.phone ? String(item.phone).replace(/\D/g, "") : null
-                    case "session": return item.session_end ? (parseServerDate(item.session_end)?.getTime() ?? null) : null
-                    case "status": return statusOrder[item.status] ?? 99
-                    default: return item.ticket_number
+                    case "phone":
+                        return item.phone ? String(item.phone).replace(/\D/g, "") : null
+                    case "session":
+                        return item.session_end ? (parseServerDate(item.session_end)?.getTime() ?? null) : null
+                    case "status":
+                        return statusOrder[item.status] ?? 99
+                    default:
+                        return item.ticket_number
                 }
             }
             const dir = this.sortAsc ? 1 : -1
@@ -403,12 +414,17 @@ function kasa2App() {
         },
 
         async skipLacing(itemId) {
+            const item = this.queue.find(i => i.id === itemId)
+            const phaseInfo = item ? getSessionPhase(item, this.now) : null
+            if (phaseInfo && phaseInfo.phase !== "LACING") return
+
             try {
                 const response = await fetch(`/api/queue/${itemId}/skip-lacing`, {
                     method: "POST",
                     headers: {"Content-Type": "application/json"}
                 })
                 await this.fetchQueue()
+                if (!response.ok) {console.warn("Пропуск перевзування відхилено сервером:", response.status)}
             } catch (e) {
                 console.error("Помилка запуску основного часу:", e)
                 await this.fetchQueue()
@@ -419,9 +435,7 @@ function kasa2App() {
 
         // --- ISSUE STATUS MANAGEMENT ---
         // Один клік: поставити позначку; повторний клік по тій самій — зняти
-        toggleIssue(item, status) {
-            return this.setIssueStatus(item.id, item.issue_status === status ? null : status)
-        },
+        toggleIssue(item, status) {return this.setIssueStatus(item.id, item.issue_status === status ? null : status)},
 
         async setIssueStatus(itemId, status) {
             const item = this.queue.find(i => i.id === itemId)
@@ -439,11 +453,17 @@ function kasa2App() {
                     body: JSON.stringify({issue_status: status})
                 })
                 if (!res.ok) {
-                    if (item) {item.issue_status = prevStatus; item.issue_note = prevNote}
+                    if (item) {
+                        item.issue_status = prevStatus
+                        item.issue_note = prevNote
+                    }
                     alert(await this.readErrorDetail(res, "Не вдалося оновити статус проблеми"))
                 } else {await this.fetchQueue()}
             } catch (e) {
-                if (item) {item.issue_status = prevStatus; item.issue_note = prevNote}
+                if (item) {
+                    item.issue_status = prevStatus
+                    item.issue_note = prevNote
+                }
                 console.error("Помилка оновлення статусу проблеми:", e)
             }
         },

@@ -19,7 +19,9 @@ function statusApp() {
                 ...this.apiData,
                 position_in_queue: this.apiData.position_in_queue !== undefined ? this.apiData.position_in_queue : foundInQueue.position_in_queue,
                 estimated_wait_minutes: this.apiData.estimated_wait_minutes !== undefined ? this.apiData.estimated_wait_minutes : foundInQueue.estimated_wait_minutes,
-                session_end: this.apiData.session_end || foundInQueue.session_end
+                session_start: this.apiData.session_start || foundInQueue.session_start,
+                session_end: this.apiData.session_end || foundInQueue.session_end,
+                overtime_stopped_at: this.apiData.overtime_stopped_at !== undefined ? this.apiData.overtime_stopped_at : foundInQueue.overtime_stopped_at
             }
         },
 
@@ -41,8 +43,7 @@ function statusApp() {
             await this.fetchQueue()
             try {
                 const res = await fetch(`/api/public/status/ticket/${this.ticketNumber}`)
-                if (res.ok) {this.apiData = await res.json()}
-                else if (!this.apiData.status) {this.apiData = {status: "НЕ ЗНАЙДЕНО"}}
+                if (res.ok) {this.apiData = await res.json()} else if (!this.apiData.status) {this.apiData = {status: "НЕ ЗНАЙДЕНО"}}
             } catch (e) {console.error("Помилка завантаження статусу:", e)}
         },
 
