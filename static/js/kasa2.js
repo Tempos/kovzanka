@@ -59,13 +59,24 @@ function kasa2App() {
             }
         },
         sortItems(items) {
-            const statusOrder = {"ЧЕКАЄ": 0, "WAITING": 0, "ВИКЛИКАЄТЬСЯ": 1, "CALLING": 1, "ОБСЛУГОВУЄТЬСЯ": 2, "SERVED": 2}
+            const statusOrder = {
+                "ЧЕКАЄ": 0,
+                "WAITING": 0,
+                "ВИКЛИКАЄТЬСЯ": 1,
+                "CALLING": 1,
+                "ОБСЛУГОВУЄТЬСЯ": 2,
+                "SERVED": 2
+            }
             const keyOf = (item) => {
                 switch (this.sortColumn) {
-                    case "phone": return item.phone ? String(item.phone).replace(/\D/g, "") : null
-                    case "session": return item.session_end ? (parseServerDate(item.session_end)?.getTime() ?? null) : null
-                    case "status": return statusOrder[item.status] ?? 99
-                    default: return item.ticket_number
+                    case "phone":
+                        return item.phone ? String(item.phone).replace(/\D/g, "") : null
+                    case "session":
+                        return item.session_end ? (parseServerDate(item.session_end)?.getTime() ?? null) : null
+                    case "status":
+                        return statusOrder[item.status] ?? 99
+                    default:
+                        return item.ticket_number
                 }
             }
             const dir = this.sortAsc ? 1 : -1
@@ -81,6 +92,19 @@ function kasa2App() {
                 return a.ticket_number - b.ticket_number // однакові значення — завжди за номером
             })
         },
+
+        matchesSearchQuery(item, q) {
+            if (String(item.ticket_number).includes(q)) return true
+            if (item.phone && String(item.phone).toLowerCase().includes(q)) return true
+            const formattedPh = formatPhone(item.phone)
+            if (formattedPh && formattedPh.toLowerCase().includes(q)) return true
+            if (item.comment && String(item.comment).toLowerCase().includes(q)) return true
+            if (item.shoe_sizes && Array.isArray(item.shoe_sizes)) {
+                if (item.shoe_sizes.some(sz => String(sz).toLowerCase().includes(q))) return true
+            }
+            return false
+        },
+
         get activeQueue() {return this.sortItems(this.filteredActiveQueue)},
         get filteredActiveQueue() {
             let items = this.queue.filter(i =>
@@ -95,18 +119,7 @@ function kasa2App() {
             if (!this.searchQuery || this.searchQuery.trim() === "") {return items}
 
             const q = this.searchQuery.trim().toLowerCase()
-            return items.filter(item => {
-                if (String(item.ticket_number).includes(q)) return true
-                if (item.id && String(item.id).toLowerCase().includes(q)) return true
-                if (item.phone && String(item.phone).toLowerCase().includes(q)) return true
-                const formattedPh = formatPhone(item.phone)
-                if (formattedPh && formattedPh.toLowerCase().includes(q)) return true
-                if (item.comment && String(item.comment).toLowerCase().includes(q)) return true
-                if (item.shoe_sizes && Array.isArray(item.shoe_sizes)) {
-                    if (item.shoe_sizes.some(sz => String(sz).toLowerCase().includes(q))) return true
-                }
-                return false
-            })
+            return items.filter(item => this.matchesSearchQuery(item, q))
         },
         get closedQueue() {
             let items = this.queue.filter(i =>
@@ -118,19 +131,9 @@ function kasa2App() {
             if (!this.searchQuery || this.searchQuery.trim() === "") {return items}
 
             const q = this.searchQuery.trim().toLowerCase()
-            return items.filter(item => {
-                if (String(item.ticket_number).includes(q)) return true
-                if (item.id && String(item.id).toLowerCase().includes(q)) return true
-                if (item.phone && String(item.phone).toLowerCase().includes(q)) return true
-                const formattedPh = formatPhone(item.phone)
-                if (formattedPh && formattedPh.toLowerCase().includes(q)) return true
-                if (item.comment && String(item.comment).toLowerCase().includes(q)) return true
-                if (item.shoe_sizes && Array.isArray(item.shoe_sizes)) {
-                    if (item.shoe_sizes.some(sz => String(sz).toLowerCase().includes(q))) return true
-                }
-                return false
-            })
+            return items.filter(item => this.matchesSearchQuery(item, q))
         },
+
         get filteredEditInventory() {
             const filtered = {}
             for (const [size, data] of Object.entries(this.inventory)) {
@@ -448,11 +451,17 @@ function kasa2App() {
                     body: JSON.stringify({issue_status: status})
                 })
                 if (!res.ok) {
-                    if (item) {item.issue_status = prevStatus; item.issue_note = prevNote}
+                    if (item) {
+                        item.issue_status = prevStatus
+                        item.issue_note = prevNote
+                    }
                     alert(await this.readErrorDetail(res, "Не вдалося оновити статус проблеми"))
                 } else {await this.fetchQueue()}
             } catch (e) {
-                if (item) {item.issue_status = prevStatus; item.issue_note = prevNote}
+                if (item) {
+                    item.issue_status = prevStatus
+                    item.issue_note = prevNote
+                }
                 console.error("Помилка оновлення статусу проблеми:", e)
             }
         },
