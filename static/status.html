@@ -121,7 +121,7 @@
 
                 <!-- Картка для На льоду (Обслуговуються) у точній копії плитки з табло -->
                 <template x-if="data.status === 'ОБСЛУГОВУЄТЬСЯ' || data.status === 'SERVED'">
-                    <div class="border rounded-2xl p-4 text-center flex flex-col justify-between transition shadow-xl" x-data="{ get phase() { return getSessionPhase(data, now) } }" :class="isOverdue(data.session_end) ? 'bg-red-950/80 border-red-500 animate-pulse' : (phase?.phase === 'LACING' ? 'bg-teal-950/80 border-teal-500/60' : 'bg-blue-950/80 border-blue-500/50')">
+                    <div class="border rounded-2xl p-4 text-center flex flex-col justify-between transition shadow-xl" x-data="{ get phase() { return getSessionPhase(data, now) } }" :class="isOverdue(data.session_end, data, now) ? 'bg-red-950/80 border-red-500 animate-pulse' : (phase?.phase === 'LACING' ? 'bg-teal-950/80 border-teal-500/60' : 'bg-blue-950/80 border-blue-500/50')">
                         <div>
                             <div class="text-xs text-gray-300 font-mono mb-1 uppercase tracking-wider">Інформація сеансу</div>
                             <div class="text-xs text-gray-200 font-mono break-words" x-text="'Розмір(и): ' + formatSizesSummary(data.shoe_sizes)"></div>
@@ -130,13 +130,16 @@
                             <template x-if="phase && phase.phase === 'LACING'">
                                 <div>
                                     <span class="text-3xl font-bold tracking-tight block text-teal-300" x-text="phase.time"></span>
-                                    <span class="text-xs uppercase tracking-wider block mt-0.5 font-bold text-teal-400">👟 час на перевзування (далі <span x-text="data.duration_minutes"></span> хв на льоду)</span>
+                                    <span class="text-xs uppercase tracking-wider block mt-0.5 font-bold text-teal-400">
+                                        <span x-text="phase.label"></span>
+                                        <template x-if="phase.canSkip"><span> (далі <span x-text="data.duration_minutes"></span> хв на льоду)</span></template>
+                                    </span>
                                 </div>
                             </template>
                             <template x-if="(!phase || phase.phase !== 'LACING') && data.session_end">
                                 <div>
-                                    <span class="text-3xl font-bold tracking-tight block" :class="isOverdue(data.session_end) ? 'text-red-400' : 'text-blue-200'" x-text="getRemainingTime(data.session_end, now)"></span>
-                                    <span class="text-xs uppercase tracking-wider block mt-0.5 font-bold" :class="isOverdue(data.session_end) ? 'text-red-400' : 'text-gray-400'" x-text="isOverdue(data.session_end) ? 'Час вийшов!' : 'залишилось на льоду'"></span>
+                                    <span class="text-3xl font-bold tracking-tight block" :class="isOverdue(data.session_end, data, now) ? 'text-red-400' : 'text-blue-200'" x-text="getRemainingTime(data.session_end, data, now)"></span>
+                                    <span class="text-xs uppercase tracking-wider block mt-0.5 font-bold" :class="isOverdue(data.session_end, data, now) ? 'text-red-400' : 'text-gray-400'" x-text="isOverdue(data.session_end, data, now) ? 'Час вийшов!' : 'залишилось на льоду'"></span>
                                 </div>
                             </template>
                             <template x-if="!data.session_end">

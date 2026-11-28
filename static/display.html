@@ -150,8 +150,8 @@
                 </h2>
                 <div class="ak-tiles overflow-y-auto pr-1 flex-1 min-h-0 content-start">
                     <template :key="item.id" x-for="item in servedItems">
-                        <div class="border rounded-lg p-1.5 text-center flex flex-col justify-center gap-0.5 transition h-[94px] shrink-0" x-data="{ get phase() { return getSessionPhase(item, now) } }" :class="isOverdue(item.session_end) ? 'bg-red-950/80 border-red-500 animate-pulse' : (phase?.phase === 'LACING' ? 'bg-teal-950/80 border-teal-500/60' : 'bg-blue-950/80 border-blue-500/50')">
-                            <span class="tile-num text-xl sm:text-2xl font-mono block leading-none tracking-tight" :class="isOverdue(item.session_end) ? 'text-red-300' : (phase?.phase === 'LACING' ? 'text-teal-300' : 'text-blue-300')">
+                        <div class="border rounded-lg p-1.5 text-center flex flex-col justify-center gap-0.5 transition h-[94px] shrink-0" x-data="{ get phase() { return getSessionPhase(item, now) } }" :class="isOverdue(item.session_end, item, now) ? 'bg-red-950/80 border-red-500 animate-pulse' : (phase?.phase === 'LACING' ? 'bg-teal-950/80 border-teal-500/60' : 'bg-blue-950/80 border-blue-500/50')">
+                            <span class="tile-num text-xl sm:text-2xl font-mono block leading-none tracking-tight" :class="isOverdue(item.session_end, item, now) ? 'text-red-300' : (phase?.phase === 'LACING' ? 'text-teal-300' : 'text-blue-300')">
                                 <span class="font-extrabold" x-text="'#' + item.ticket_number"></span>
                                 <span class="tile-people font-normal opacity-85" x-text="' (' + getItemPeopleCount(item) + ' ос.)'"></span>
                             </span>
@@ -160,13 +160,13 @@
                                 <template x-if="phase && phase.phase === 'LACING'">
                                     <div>
                                         <span class="tile-line text-[11px] sm:text-xs font-bold tracking-tight block text-teal-300" x-text="phase.time"></span>
-                                        <span class="tile-label text-[8px] uppercase tracking-tighter block text-teal-400">👟 перевзування</span>
+                                        <span class="tile-label text-[8px] uppercase tracking-tighter block text-teal-400" x-text="phase.label"></span>
                                     </div>
                                 </template>
                                 <template x-if="(!phase || phase.phase !== 'LACING') && item.session_end">
                                     <div>
-                                        <span class="tile-line text-[11px] sm:text-xs font-bold tracking-tight block" :class="isOverdue(item.session_end) ? 'text-red-400' : 'text-blue-200'" x-text="getRemainingTime(item.session_end, item, now)"></span>
-                                        <span class="tile-label text-[8px] uppercase tracking-tighter block" :class="isOverdue(item.session_end) ? 'text-red-400 font-bold' : 'text-gray-400'" x-text="isOverdue(item.session_end) ? 'Час вийшов!' : 'залишилось'"></span>
+                                        <span class="tile-line text-[11px] sm:text-xs font-bold tracking-tight block" :class="isOverdue(item.session_end, item, now) ? 'text-red-400' : 'text-blue-200'" x-text="getRemainingTime(item.session_end, item, now)"></span>
+                                        <span class="tile-label text-[8px] uppercase tracking-tighter block" :class="isOverdue(item.session_end, item, now) ? 'text-red-400 font-bold' : 'text-gray-400'" x-text="isOverdue(item.session_end, item, now) ? 'Час вийшов!' : 'залишилось'"></span>
                                     </div>
                                 </template>
                                 <template x-if="!item.session_end">
