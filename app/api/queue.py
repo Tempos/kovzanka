@@ -19,8 +19,8 @@ router = APIRouter(prefix="/api", tags=["API Endpoints"])
 
 ALLOWED_ISSUE_STATUSES = {"warning", "danger"}
 
-LACING = 5
-DEFAULT_DURATION = 60
+LACING_TIME = 5
+DEFAULT_TIME = 60
 
 
 @router.websocket("/ws/queue")
@@ -63,7 +63,7 @@ async def update_ticket_details(item_id: int, payload: UpdateTicketRequest, db: 
         raise HTTPException(status_code=404, detail="Запис не знайдено")
 
     if payload.duration_minutes is not None:
-        old_duration = item.duration_minutes
+        old_duration = int(str(item.duration_minutes)) if item.duration_minutes is not None else DEFAULT_TIME
         item.duration_minutes = payload.duration_minutes
         if item.session_end:
             # Preserve any remaining lacing buffer by shifting session_end by the duration delta
@@ -269,11 +269,11 @@ async def update_status(item_id: int, status: QueueStatus, db: DBSession):
         item.called_at = now
 
     if is_now_served and was_not_served:
-        duration = item.duration_minutes or DEFAULT_DURATION
+        duration = item.duration_minutes or DEFAULT_TIME
         item.session_start = now
         item.overtime_stopped_at = None
         # 5m entry lacing + skating duration + 5m exit unlacing buffer
-        item.session_end = now + timedelta(minutes=LACING + duration + LACING)
+        item.session_end = now + timedelta(minutes=LACING_TIME + duration + LACING_TIME)
 
     db.commit()
 
@@ -306,9 +306,21 @@ async def skip_lacing_window(item_id: int, db: Session = Depends(get_db)):
     if item.status not in [QueueStatus.SERVED, "SERVED", "ОБСЛУГОВУЄТЬСЯ"]:
         raise HTTPException(status_code=400, detail="Можна запустити лише для активного сеансу")
 
+    if not item.session_start or not item.session_end:
+        raise HTTPException(status_code=400, detail="Час сеансу ще не ініціалізовано")
+
+    session_end_dt = item.session_end
+    if session_end_dt.tzinfo is None:
+        session_end_dt = session_end_dt.replace(tzinfo=timezone.utc)
+
     now = datetime.now(timezone.utc)
-    duration = item.duration_minutes or DEFAULT_DURATION
-    item.session_end = now + timedelta(minutes=duration + LACING)
+    duration = int(str(item.duration_minutes)) if item.duration_minutes is not None else DEFAULT_TIME
+    entry_lacing_end = session_end_dt - timedelta(minutes=duration + LACING_TIME)
+
+    if now >= entry_lacing_end:
+        raise HTTPException(status_code=409, detail="Час вхідного перевзування вже завершився")
+
+    item.session_end = now + timedelta(minutes=duration + LACING_TIME)
     item.overtime_stopped_at = None
 
     db.commit()
@@ -368,14 +380,14 @@ async def mass_extend_sessions(payload: MassExtendRequest, db: Session = Depends
         if str(item.status) in [str(QueueStatus.CALLING), "CALLING", "ВИКЛИКАЄТЬСЯ"]:
             item.called_at = (item.called_at + timedelta(minutes=minutes_to_add)) if item.called_at else now
         else:
-            duration = item.duration_minutes or DEFAULT_DURATION
+            duration = item.duration_minutes or DEFAULT_TIME
             item.duration_minutes = duration + minutes_to_add
             if item.session_end:
                 item.session_end += timedelta(minutes=minutes_to_add)
             else:
                 item.session_start = item.session_start or now
-                duration = int(str(item.duration_minutes)) if item.duration_minutes is not None else DEFAULT_DURATION
-                item.session_end = now + timedelta(minutes=LACING + duration + LACING)
+                duration = int(str(item.duration_minutes)) if item.duration_minutes is not None else DEFAULT_TIME
+                item.session_end = now + timedelta(minutes=LACING_TIME + duration + LACING_TIME)
 
             item.overtime_stopped_at = None
         updated_count += 1
