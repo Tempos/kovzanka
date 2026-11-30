@@ -1,20 +1,28 @@
 from collections import Counter
 from datetime import datetime, timedelta, timezone
+from statistics import median
 from typing import Literal
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy.orm import Session
 
+from app.inventory import _resolve_size_key, calculate_live_inventory
 from app.models import QueueItem, QueueStatus, SkateInventory
 
 PeriodKey = Literal["today", "7d", "30d", "all"]
-KYIV_TZ = ZoneInfo("Europe/Kyiv")
+
+try:
+    KYIV_TZ = ZoneInfo("Europe/Kyiv")
+except ZoneInfoNotFoundError:
+    KYIV_TZ = timezone(timedelta(hours=2))
 
 ACTIVE_STATUSES = {
     QueueStatus.WAITING,
     QueueStatus.CALLING,
     QueueStatus.SERVED,
 }
+
+LACING_BUFFER = 10  # 5m entry lacing + 5m exit unlacing in queue.py
 
 
 def _as_utc(dt: datetime | None) -> datetime | None:
@@ -43,8 +51,26 @@ def _is_hockey_size(size_label: str) -> bool:
     return "хок" in low or "hok" in low
 
 
+def _is_overdue(item: QueueItem, now_utc: datetime) -> bool:
+    if item.status != QueueStatus.SERVED:
+        return False
+    if item.overtime_stopped_at is not None:
+        return False
+
+    end_utc = _as_utc(item.session_end)
+    if end_utc is None:
+        start_utc = _as_utc(item.session_start) or _as_utc(item.created_at)
+        if start_utc is None:
+            return False
+        duration = item.duration_minutes or 60
+        end_utc = start_utc + timedelta(minutes=LACING_BUFFER + duration)
+
+    return now_utc > end_utc
+
+
 def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
-    now_kyiv = datetime.now(timezone.utc).astimezone(KYIV_TZ)
+    now_utc = datetime.now(timezone.utc)
+    now_kyiv = now_utc.astimezone(KYIV_TZ)
     start_dt = _period_start(period, now_kyiv)
 
     all_items = db.query(QueueItem).all()
@@ -164,6 +190,106 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
         for sz, cnt in size_counter.most_common(10)
     ]
 
+    # --- Extra analytics (additive, leaves existing payload unchanged) ---
+    overdue_items = [item for item in items if _is_overdue(item, now_utc)]
+    overdue_count = len(overdue_items)
+    overdue_guests = sum(
+        item.people_count or len(item.shoe_sizes or []) for item in overdue_items
+    )
+
+    wait_to_ice_mins: list[float] = []
+    wait_to_call_mins: list[float] = []
+    call_to_ice_mins: list[float] = []
+    actual_session_mins: list[float] = []
+
+    for item in items:
+        created_utc = _as_utc(item.created_at)
+        called_utc = _as_utc(item.called_at)
+        start_utc = _as_utc(item.session_start)
+        end_utc = _as_utc(item.session_end)
+
+        if created_utc and start_utc and start_utc >= created_utc:
+            wait_to_ice_mins.append((start_utc - created_utc).total_seconds() / 60.0)
+        if created_utc and called_utc and called_utc >= created_utc:
+            wait_to_call_mins.append((called_utc - created_utc).total_seconds() / 60.0)
+        if called_utc and start_utc and start_utc >= called_utc:
+            call_to_ice_mins.append((start_utc - called_utc).total_seconds() / 60.0)
+        if start_utc and end_utc and end_utc >= start_utc:
+            actual_session_mins.append((end_utc - start_utc).total_seconds() / 60.0)
+
+    avg_wait_to_ice = round(sum(wait_to_ice_mins) / len(wait_to_ice_mins), 1) if wait_to_ice_mins else 0.0
+    median_wait_to_ice = round(float(median(wait_to_ice_mins)), 1) if wait_to_ice_mins else 0.0
+    avg_wait_to_call = round(sum(wait_to_call_mins) / len(wait_to_call_mins), 1) if wait_to_call_mins else 0.0
+    avg_call_to_ice = round(sum(call_to_ice_mins) / len(call_to_ice_mins), 1) if call_to_ice_mins else 0.0
+    avg_actual_session = round(sum(actual_session_mins) / len(actual_session_mins), 1) if actual_session_mins else 0.0
+
+    status_counts = {
+        "waiting": sum(item.status == QueueStatus.WAITING for item in items),
+        "calling": sum(item.status == QueueStatus.CALLING for item in items),
+        "served": sum(item.status == QueueStatus.SERVED for item in items),
+        "returned": returned_count,
+        "cancelled": cancelled_count,
+    }
+
+    warning_count = sum(item.issue_status == "warning" for item in items)
+    danger_count = sum(item.issue_status == "danger" for item in items)
+    telegram_linked_count = sum(bool(item.telegram_chat_id) for item in items)
+    telegram_linked_rate = round((telegram_linked_count / total_tickets) * 100) if total_tickets > 0 else 0
+    reminder_sent_count = sum(bool(item.reminder_sent) for item in items)
+    with_phone_count = sum(bool((item.phone or "").strip()) for item in items)
+    with_comment_count = sum(bool((item.comment or "").strip()) for item in items)
+    avg_group_size = round(total_guests / total_tickets, 1) if total_tickets > 0 else 0.0
+
+    all_active_items = [item for item in all_items if item.status in ACTIVE_STATUSES]
+    live_inventory = calculate_live_inventory(all_active_items, inventory_rows)
+
+    # Count pairs per resolved inventory key currently on overdue tickets
+    all_overdue_items = [item for item in all_active_items if _is_overdue(item, now_utc)]
+    overdue_pairs_by_key: Counter[str] = Counter()
+    for item in all_overdue_items:
+        for raw_sz in (item.shoe_sizes or []):
+            s_str = str(raw_sz).strip()
+            if not s_str:
+                continue
+            resolved_key = _resolve_size_key(s_str, live_inventory)
+            overdue_pairs_by_key[resolved_key] += 1
+
+    usable_stock = max(0, total_stock - total_maintenance)
+    live_available_stock = sum(
+        max(0, int(inv.get("available", 0))) for inv in live_inventory.values()
+    )
+    maintenance_rate = round((total_maintenance / total_stock) * 100, 1) if total_stock > 0 else 0.0
+
+    unmatched_sizes: list[str] = []
+    seen_zero_sizes: set[str] = set()
+
+    busy_sizes: list[dict] = []
+    seen_busy_sizes: set[str] = set()
+
+    for sz in size_counter:
+        resolved_key = _resolve_size_key(sz, live_inventory)
+        inv_entry = live_inventory.get(resolved_key)
+        live_available = int(inv_entry.get("available", 0)) if inv_entry else 0
+        in_use = int(inv_entry.get("in_use", 0)) if inv_entry else 0
+        overdue_pairs = int(overdue_pairs_by_key.get(resolved_key, 0))
+
+        if inv_entry is None or live_available <= 0:
+            if sz not in seen_zero_sizes:
+                seen_zero_sizes.add(sz)
+                unmatched_sizes.append(sz)
+
+        if in_use > 0 and sz not in seen_busy_sizes:
+            seen_busy_sizes.add(sz)
+            busy_sizes.append({
+                "size": sz,
+                "in_use": in_use,
+                "overdue_pairs": overdue_pairs,
+                "available": live_available,
+            })
+
+    unmatched_sizes.sort()
+    busy_sizes.sort(key=lambda x: (-x["overdue_pairs"], -x["in_use"], x["size"]))
+
     return {
         "period": period,
         "kpis": {
@@ -183,4 +309,28 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
         "category_breakdown": category_breakdown,
         "duration_breakdown": duration_breakdown,
         "top_sizes": top_sizes,
+        "extra": {
+            "overdue_count": overdue_count,
+            "overdue_guests": overdue_guests,
+            "avg_wait_to_ice_minutes": avg_wait_to_ice,
+            "median_wait_to_ice_minutes": median_wait_to_ice,
+            "wait_sample_count": len(wait_to_ice_mins),
+            "avg_wait_to_call_minutes": avg_wait_to_call,
+            "avg_call_to_ice_minutes": avg_call_to_ice,
+            "avg_actual_session_minutes": avg_actual_session,
+            "status_counts": status_counts,
+            "warning_count": warning_count,
+            "danger_count": danger_count,
+            "telegram_linked_count": telegram_linked_count,
+            "telegram_linked_rate": telegram_linked_rate,
+            "reminder_sent_count": reminder_sent_count,
+            "with_phone_count": with_phone_count,
+            "with_comment_count": with_comment_count,
+            "avg_group_size": avg_group_size,
+            "usable_stock": usable_stock,
+            "live_available_stock": live_available_stock,
+            "maintenance_rate": maintenance_rate,
+            "unmatched_sizes": unmatched_sizes,
+            "busy_sizes": busy_sizes,
+        },
     }

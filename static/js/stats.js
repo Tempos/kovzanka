@@ -25,7 +25,37 @@ function statsApp() {
             series: [],
             category_breakdown: [],
             duration_breakdown: [],
-            top_sizes: []
+            top_sizes: [],
+            extra: {
+                overdue_count: 0,
+                overdue_guests: 0,
+                avg_wait_to_ice_minutes: 0,
+                median_wait_to_ice_minutes: 0,
+                wait_sample_count: 0,
+                avg_wait_to_call_minutes: 0,
+                avg_call_to_ice_minutes: 0,
+                avg_actual_session_minutes: 0,
+                status_counts: {
+                    waiting: 0,
+                    calling: 0,
+                    served: 0,
+                    returned: 0,
+                    cancelled: 0
+                },
+                warning_count: 0,
+                danger_count: 0,
+                telegram_linked_count: 0,
+                telegram_linked_rate: 0,
+                reminder_sent_count: 0,
+                with_phone_count: 0,
+                with_comment_count: 0,
+                avg_group_size: 0,
+                usable_stock: 0,
+                live_available_stock: 0,
+                maintenance_rate: 0,
+                unmatched_sizes: [],
+                busy_sizes: []
+            }
         },
 
         buildConicGradient(segments) {
@@ -61,7 +91,19 @@ function statsApp() {
                     this.error = `Не вдалося завантажити статистику (${res.status})`
                     return
                 }
-                this.stats = await res.json()
+                const data = await res.json()
+                this.stats = {
+                    ...this.stats,
+                    ...data,
+                    extra: {
+                        ...this.stats.extra,
+                        ...(data.extra || {}),
+                        status_counts: {
+                            ...this.stats.extra.status_counts,
+                            ...((data.extra && data.extra.status_counts) || {})
+                        }
+                    }
+                }
                 const now = new Date()
                 this.lastUpdatedLabel = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
             } catch (e) {
