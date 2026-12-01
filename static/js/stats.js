@@ -7,6 +7,13 @@ function statsApp() {
         loading: false,
         lastUpdatedLabel: "",
         error: "",
+
+        // Pagination & filters for ticket list
+        ticketSearch: "",
+        ticketStatusFilter: "all", // "all" | "active" | "overdue" | "returned" | "cancelled" | "issues"
+        currentPage: 1,
+        pageSize: 15,
+
         stats: {
             period: "today",
             kpis: {
@@ -26,6 +33,7 @@ function statsApp() {
             category_breakdown: [],
             duration_breakdown: [],
             top_sizes: [],
+            tickets: [],
             extra: {
                 overdue_count: 0,
                 overdue_guests: 0,
@@ -81,7 +89,11 @@ function statsApp() {
         get durationGradient() { return this.buildConicGradient(this.stats.duration_breakdown) },
 
         async fetchStats(selectedPeriod = this.period, { manual = false } = {}) {
+            const periodChanged = selectedPeriod !== this.period
             this.period = selectedPeriod
+            if (periodChanged) {
+                this.currentPage = 1
+            }
             this.loading = true
             this.error = ""
             const startedAt = Date.now()
@@ -95,6 +107,7 @@ function statsApp() {
                 this.stats = {
                     ...this.stats,
                     ...data,
+                    tickets: Array.isArray(data.tickets) ? data.tickets : [],
                     extra: {
                         ...this.stats.extra,
                         ...(data.extra || {}),
@@ -103,6 +116,9 @@ function statsApp() {
                             ...((data.extra && data.extra.status_counts) || {})
                         }
                     }
+                }
+                if (this.currentPage > this.totalPages) {
+                    this.currentPage = this.totalPages
                 }
                 const now = new Date()
                 this.lastUpdatedLabel = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
@@ -174,6 +190,93 @@ function statsApp() {
         get categorySlices() {return this.buildPieSlices(this.stats.category_breakdown)},
 
         get durationSlices() {return this.buildPieSlices(this.stats.duration_breakdown)},
+
+        // --- Ticket list filtering & pagination ---
+        setTicketFilter(flt) {
+            this.ticketStatusFilter = flt
+            this.currentPage = 1
+        },
+
+        onTicketSearchInput() {
+            this.currentPage = 1
+        },
+
+        onPageSizeChange() {
+            this.currentPage = 1
+        },
+
+        get filteredTickets() {
+            let list = Array.isArray(this.stats.tickets) ? this.stats.tickets : []
+
+            if (this.ticketStatusFilter === "active") {
+                list = list.filter(t => ["ЧЕКАЄ", "ВИКЛИКАЄТЬСЯ", "ОБСЛУГОВУЄТЬСЯ", "WAITING", "CALLING", "SERVED"].includes(t.status))
+            } else if (this.ticketStatusFilter === "overdue") {
+                list = list.filter(t => t.is_overdue)
+            } else if (this.ticketStatusFilter === "returned") {
+                list = list.filter(t => t.status === "ПОВЕРНЕНО" || t.status === "RETURNED")
+            } else if (this.ticketStatusFilter === "cancelled") {
+                list = list.filter(t => t.status === "СКАСОВАНО" || t.status === "CANCELLED")
+            } else if (this.ticketStatusFilter === "issues") {
+                list = list.filter(t => Boolean(t.issue_status))
+            }
+
+            const q = (this.ticketSearch || "").trim().toLowerCase()
+            if (!q) return list
+
+            return list.filter(t => {
+                if (String(t.ticket_number).includes(q)) return true
+                if (t.phone && String(t.phone).toLowerCase().includes(q)) return true
+                if (typeof formatPhone === "function" && t.phone && formatPhone(t.phone).toLowerCase().includes(q)) return true
+                if (t.comment && String(t.comment).toLowerCase().includes(q)) return true
+                if (t.issue_note && String(t.issue_note).toLowerCase().includes(q)) return true
+                if (Array.isArray(t.shoe_sizes) && t.shoe_sizes.some(sz => String(sz).toLowerCase().includes(q))) return true
+                return false
+            })
+        },
+
+        get totalPages() {
+            const total = this.filteredTickets.length
+            const size = Number(this.pageSize) || 15
+            return Math.max(1, Math.ceil(total / size))
+        },
+
+        get paginatedTickets() {
+            const size = Number(this.pageSize) || 15
+            const page = Math.min(Math.max(1, this.currentPage), this.totalPages)
+            const start = (page - 1) * size
+            return this.filteredTickets.slice(start, start + size)
+        },
+
+        get paginationRangeLabel() {
+            const total = this.filteredTickets.length
+            if (total === 0) return "0 із 0"
+            const size = Number(this.pageSize) || 15
+            const page = Math.min(Math.max(1, this.currentPage), this.totalPages)
+            const from = (page - 1) * size + 1
+            const to = Math.min(total, page * size)
+            return `${from}–${to} із ${total}`
+        },
+
+        get visiblePages() {
+            const total = this.totalPages
+            const current = Math.min(Math.max(1, this.currentPage), total)
+            if (total <= 7) {
+                return Array.from({ length: total }, (_, i) => i + 1)
+            }
+            const pages = [1]
+            const left = Math.max(2, current - 1)
+            const right = Math.min(total - 1, current + 1)
+            if (left > 2) pages.push("...")
+            for (let p = left; p <= right; p++) pages.push(p)
+            if (right < total - 1) pages.push("...")
+            pages.push(total)
+            return pages
+        },
+
+        goToPage(p) {
+            if (typeof p !== "number") return
+            this.currentPage = Math.min(Math.max(1, p), this.totalPages)
+        },
 
         get wsStatus() {return getWsStatus(this.wsConnected)},
 

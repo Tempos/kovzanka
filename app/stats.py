@@ -68,6 +68,39 @@ def _is_overdue(item: QueueItem, now_utc: datetime) -> bool:
     return now_utc > end_utc
 
 
+def _serialize_ticket_row(item: QueueItem, now_utc: datetime) -> dict:
+    created_kyiv = _as_kyiv(item.created_at)
+    created_utc = _as_utc(item.created_at)
+    start_utc = _as_utc(item.session_start)
+    end_kyiv = _as_kyiv(item.session_end)
+
+    wait_minutes = None
+    if created_utc and start_utc and start_utc >= created_utc:
+        wait_minutes = round((start_utc - created_utc).total_seconds() / 60.0, 1)
+
+    status_val = item.status.value if hasattr(item.status, "value") else str(item.status)
+    sizes = [str(s).strip() for s in (item.shoe_sizes or []) if str(s).strip()]
+
+    return {
+        "id": item.id,
+        "ticket_number": item.ticket_number,
+        "phone": item.phone or "",
+        "people_count": item.people_count or len(sizes),
+        "shoe_sizes": sizes,
+        "status": status_val,
+        "duration_minutes": item.duration_minutes or 60,
+        "created_at": created_kyiv.strftime("%d.%m %H:%M") if created_kyiv else "—",
+        "session_end": end_kyiv.strftime("%H:%M") if end_kyiv else "—",
+        "wait_minutes": wait_minutes,
+        "is_overdue": _is_overdue(item, now_utc),
+        "is_stopped": item.overtime_stopped_at is not None,
+        "issue_status": item.issue_status or "",
+        "issue_note": item.issue_note or "",
+        "comment": item.comment or "",
+        "has_telegram": bool(item.telegram_chat_id),
+    }
+
+
 def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
     now_utc = datetime.now(timezone.utc)
     now_kyiv = now_utc.astimezone(KYIV_TZ)
@@ -243,7 +276,6 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
     all_active_items = [item for item in all_items if item.status in ACTIVE_STATUSES]
     live_inventory = calculate_live_inventory(all_active_items, inventory_rows)
 
-    # Count pairs per resolved inventory key currently on overdue tickets
     all_overdue_items = [item for item in all_active_items if _is_overdue(item, now_utc)]
     overdue_pairs_by_key: Counter[str] = Counter()
     for item in all_overdue_items:
@@ -290,6 +322,11 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
     unmatched_sizes.sort()
     busy_sizes.sort(key=lambda x: (-x["overdue_pairs"], -x["in_use"], x["size"]))
 
+    tickets_list = [
+        _serialize_ticket_row(item, now_utc)
+        for item in sorted(items, key=lambda x: x.ticket_number, reverse=True)
+    ]
+
     return {
         "period": period,
         "kpis": {
@@ -309,6 +346,7 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
         "category_breakdown": category_breakdown,
         "duration_breakdown": duration_breakdown,
         "top_sizes": top_sizes,
+        "tickets": tickets_list,
         "extra": {
             "overdue_count": overdue_count,
             "overdue_guests": overdue_guests,
