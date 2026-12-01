@@ -34,6 +34,14 @@ function displayApp() {
         },
 
         // --- FULLSCREEN MODE ---
+        syncFullscreenClass() {
+            const isBrowserF11 =
+                (window.innerWidth >= window.screen.width - 2 && window.innerHeight >= window.screen.height - 2) ||
+                window.matchMedia("(display-mode: fullscreen)").matches
+            const active = Boolean(document.fullscreenElement) || isBrowserF11
+            this.isFullscreen = active
+            document.body.classList.toggle("fullscreen-mode", active)
+        },
         toggleFullScreen() {
             if (!document.fullscreenElement) {
                 document.documentElement.requestFullscreen().catch(err => {console.error("Error attempting to enable full-screen mode:", err)})
@@ -67,10 +75,9 @@ function displayApp() {
             setInterval(() => {this.now = Date.now()}, 1000)
             this.initWebSocket()
 
-            document.addEventListener("fullscreenchange", () => {
-                this.isFullscreen = !!document.fullscreenElement
-                if (this.isFullscreen) {document.body.classList.add("fullscreen-mode")} else {document.body.classList.remove("fullscreen-mode")}
-            })
+            this.syncFullscreenClass()
+            document.addEventListener("fullscreenchange", () => this.syncFullscreenClass())
+            window.addEventListener("resize", () => this.syncFullscreenClass())
         }
     }
 }

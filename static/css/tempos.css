@@ -160,7 +160,7 @@ body.fullscreen-mode .bottom-section-wrapper { flex: 1 !important; }
     /* Повноекранний режим на ПК */
     body.ak-display.fullscreen-mode .display-container {flex: 1 1 auto !important;height: 100% !important;max-height: 100% !important;min-height: 0 !important;}
     body.ak-display.fullscreen-mode .top-sections-wrapper {flex: 0 1 auto !important;height: auto !important;max-height: calc(var(--fs-top-rows) * var(--tile-row-step) + var(--block-chrome-y)) !important;min-height: 0 !important;}
-    body.ak-display.fullscreen-mode .bottom-section-wrapper {flex: 1 1 auto !important;height: auto !important;max-height: none !important;min-height: 0 !important;overflow-y: auto !important;}
+    body.ak-display.fullscreen-mode .bottom-section-wrapper {flex: 1 1 auto !important;height: auto !important;max-height: calc(var(--fs-bottom-rows, var(--bottom-rows)) * var(--tile-row-step) + var(--block-chrome-y)) !important;min-height: 0 !important;overflow-y: auto !important;}
 
     /* Режим «Запрошуються» + «На льоду» без «Черги» */
     .display-container.ak-calling-and-ice {display: flex !important;flex-direction: row !important;align-items: flex-start !important;gap: 12px !important;flex: 0 1 auto !important;height: auto !important;max-height: 100% !important;min-height: 0 !important;}
@@ -185,6 +185,55 @@ body.fullscreen-mode .bottom-section-wrapper { flex: 1 !important; }
     .display-container.ak-no-top:not(.ak-only-ice) { flex-direction: column-reverse !important; }
     .display-container.ak-no-top:not(.ak-only-ice) .top-sections-wrapper { display: none !important; }
     .display-container.ak-no-top:not(.ak-only-ice) .bottom-section-wrapper {flex: 1 1 0 !important;min-height: 0 !important;}
+}
+
+/* ==========================================================================
+   Full HD ТВ / Монітор (1920x1080) — прості параметри сітки та рядків
+   ========================================================================== */
+@media (min-width: 1536px) and (min-height: 750px) {
+    html:not(.ak-device-phone) body.ak-display {
+        /* --- Колонки --- */
+        --fhd-calling-cols: 4;          /* колонок «Запрошуються» */
+        --fhd-waiting-cols: 8;          /* колонок «Готуються» (на льоду = calling + waiting) */
+
+        /* --- Рядки: звичайний режим --- */
+        --fhd-top-rows: 4;              /* рядків верхніх блоків */
+        --fhd-bottom-rows: 1;           /* рядків блоку «На льоду» (звичайний режим) */
+
+        /* --- Рядки: повний екран (кнопка FS або F11) --- */
+        --fhd-fs-top-rows: 5;           /* рядків верхніх блоків у повному екрані */
+        --fhd-fs-bottom-rows: 2;        /* рядків блоку «На льоду» у повному екрані (FS / F11) */
+
+        /* --- Розміри плиток та відступи --- */
+        --fhd-tile-h: 110px;            /* висота плитки */
+        --fhd-tile-gap: 8px;            /* відстань між плитками */
+        --fhd-section-gap: 12px;        /* відступ між блоками */
+        --fhd-panel-pad: 14px;          /* внутрішній відступ панелей */
+        --fhd-num-size: 18px;           /* шрифт номера талона */
+
+        /* Авто-розрахунок */
+        --fhd-ice-cols: calc(var(--fhd-calling-cols) + var(--fhd-waiting-cols));
+        --tile-row-step: calc(var(--fhd-tile-h) + var(--fhd-tile-gap));
+        --block-chrome-y: 62px;
+        --top-rows: var(--fhd-top-rows);
+        --bottom-rows: var(--fhd-bottom-rows);
+        --fs-top-rows: var(--fhd-fs-top-rows);
+        --fs-bottom-rows: var(--fhd-fs-bottom-rows);
+    }
+
+    html:not(.ak-device-phone) body.ak-display.fullscreen-mode {--bottom-rows: var(--fhd-fs-bottom-rows);}
+    html:not(.ak-device-phone) body.ak-display .display-container,
+    html:not(.ak-device-phone) body.ak-display .top-sections-wrapper {gap: var(--fhd-section-gap) !important;}
+    html:not(.ak-device-phone) body.ak-display .top-sections-wrapper > div,
+    html:not(.ak-device-phone) body.ak-display .bottom-section-wrapper {padding: var(--fhd-panel-pad) !important;}
+    html:not(.ak-device-phone) body.ak-display .top-sections-wrapper > div[x-show="showCalling"] .ak-tiles {grid-template-columns: repeat(var(--fhd-calling-cols), minmax(0, 1fr)) !important;gap: var(--fhd-tile-gap) !important;}
+    html:not(.ak-device-phone) body.ak-display .top-sections-wrapper > div[x-show="showWaiting"] .ak-tiles {grid-template-columns: repeat(var(--fhd-waiting-cols), minmax(0, 1fr)) !important;gap: var(--fhd-tile-gap) !important;}
+    html:not(.ak-device-phone) body.ak-display .bottom-section-wrapper .ak-tiles {grid-template-columns: repeat(var(--fhd-ice-cols), minmax(0, 1fr)) !important;gap: var(--fhd-tile-gap) !important;}
+    html:not(.ak-device-phone) body.ak-display .display-container.ak-calling-and-ice .bottom-section-wrapper .ak-tiles {grid-template-columns: repeat(var(--fhd-calling-cols), minmax(0, 1fr)) !important;}
+    html:not(.ak-device-phone) body.ak-display .display-container.ak-only-waiting .bottom-section-wrapper .ak-tiles,
+    html:not(.ak-device-phone) body.ak-display .display-container.ak-only-ice .bottom-section-wrapper .ak-tiles {grid-template-columns: repeat(var(--fhd-waiting-cols), minmax(0, 1fr)) !important;}
+    html:not(.ak-device-phone) body.ak-display .ak-tiles > div {height: var(--fhd-tile-h) !important;min-height: var(--fhd-tile-h) !important;}
+    html:not(.ak-device-phone) body.ak-display .ak-tiles .tile-num {font-size: var(--fhd-num-size) !important;overflow: visible !important;text-overflow: clip !important;letter-spacing: -0.03em !important;}
 }
 
 /* Примусова мобільна розкладка для телефонів незалежно від ширини/висоти екрана */
