@@ -1,6 +1,6 @@
-from typing import Optional
+from typing import Literal, Optional
 
-from fastapi import APIRouter, Cookie, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Cookie, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
@@ -8,11 +8,13 @@ from sqlalchemy.orm import Session
 from app.api.auth import build_role_context, get_password_hash, has_any_role, verify_admin
 from app.db import get_db
 from app.models import User
+from app.stats import build_statistics
 
 router = APIRouter(tags=["UI Pages"])
 templates = Jinja2Templates(directory="static")
 
 ALLOWED_USER_ROLES = {"admin", "kasa1", "kasa2"}
+PeriodKey = Literal["today", "7d", "30d", "all"]
 
 
 def _render_page(
@@ -135,6 +137,37 @@ def staff_page(
         kasa2_session,
         extra_context={"users": users},
     )
+
+
+@router.get("/stats")
+def stats_page(
+        request: Request,
+        admin_session: Optional[str] = Cookie(None),
+        kasa1_session: Optional[str] = Cookie(None),
+        kasa2_session: Optional[str] = Cookie(None),
+):
+    return _render_page(
+        request,
+        "stats.html",
+        admin_session,
+        kasa1_session,
+        kasa2_session,
+        required_roles={"admin", "kasa1", "kasa2"},
+        login_redirect="/login?next=/stats",
+    )
+
+
+@router.get("/api/stats", tags=["API Endpoints"])
+def get_stats_api(
+        period: PeriodKey = Query("today"),
+        admin_session: Optional[str] = Cookie(None),
+        kasa1_session: Optional[str] = Cookie(None),
+        kasa2_session: Optional[str] = Cookie(None),
+        db: Session = Depends(get_db),
+):
+    if not has_any_role({"admin", "kasa1", "kasa2"}, admin_session, kasa1_session, kasa2_session):
+        raise HTTPException(status_code=403, detail="Доступ заборонено")
+    return build_statistics(db, period=period)
 
 
 @router.get("/status")
