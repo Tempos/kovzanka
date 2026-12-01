@@ -156,6 +156,61 @@ function kasa2App() {
         get problemTicketsCount() {return this.issueTickets.length},
         get wsStatus() {return getWsStatus(this.wsConnected)},
 
+        resolveInventoryKey(rawSize) {
+            const key = String(rawSize || "").trim()
+            if (!key) return null
+            if (this.inventory[key]) return key
+
+            const formatted = typeof formatSizeKey === "function" ? formatSizeKey(key) : key
+            if (this.inventory[formatted]) return formatted
+
+            const invKeys = Object.keys(this.inventory || {})
+            const num = typeof parseSizeNum === "function" ? parseSizeNum(key) : key
+            const cat = typeof parseSizeCat === "function"
+                ? parseSizeCat(key).replace(/[()]/g, "").trim().toLowerCase()
+                : ""
+
+            const matched = invKeys.find((k) => {
+                if (k === key || k === formatted || k.startsWith(key + " ") || k.startsWith(key + "(")) return true
+                const kNum = typeof parseSizeNum === "function" ? parseSizeNum(k) : k
+                if (kNum !== num) return false
+                if (!cat) return true
+                const kCat = typeof parseSizeCat === "function"
+                    ? parseSizeCat(k).replace(/[()]/g, "").trim().toLowerCase()
+                    : ""
+                if (!kCat) return true
+                return kCat.startsWith(cat.slice(0, 3)) || cat.startsWith(kCat.slice(0, 3))
+            })
+
+            return matched || key
+        },
+
+        get blockedSizesWarning() {
+            const countsBySize = {}
+
+            for (const item of this.activeQueue) {
+                if (!this.isTicketBlocked(item) || !Array.isArray(item.shoe_sizes)) continue
+
+                for (const rawSize of item.shoe_sizes) {
+                    const invKey = this.resolveInventoryKey(rawSize)
+                    if (!invKey) continue
+
+                    const invData = this.inventory[invKey]
+                    const available = Number(invData?.available ?? 0)
+                    if (available <= 0) {
+                        countsBySize[invKey] = (countsBySize[invKey] || 0) + 1
+                    }
+                }
+            }
+
+            return Object.entries(countsBySize).map(([size, waitingPairs]) => ({
+                size,
+                waitingPairs,
+                inUse: Number(this.inventory[size]?.in_use ?? 0),
+                available: Number(this.inventory[size]?.available ?? 0)
+            }))
+        },
+
         // --- TECH BREAK ---
         onCustomTechBreakInput() {
             const parsed = parseInt(this.techBreakModal.customMinutes, 10)
@@ -311,17 +366,12 @@ function kasa2App() {
 
             const requiredCounts = {}
             for (const size of item.shoe_sizes) {
-                const key = String(size).trim()
-                requiredCounts[key] = (requiredCounts[key] || 0) + 1
+                const invKey = this.resolveInventoryKey(size)
+                if (!invKey) continue
+                requiredCounts[invKey] = (requiredCounts[invKey] || 0) + 1
             }
 
-            for (const [size, neededCount] of Object.entries(requiredCounts)) {
-                let invKey = size
-                if (!this.inventory[invKey]) {
-                    const foundKey = Object.keys(this.inventory).find(k => k === size || k.startsWith(size + " ") || k.startsWith(size + "("))
-                    if (foundKey) invKey = foundKey
-                }
-
+            for (const [invKey, neededCount] of Object.entries(requiredCounts)) {
                 const invData = this.inventory[invKey]
                 const availableStock = invData ? (invData.available ?? 0) : 0
 
