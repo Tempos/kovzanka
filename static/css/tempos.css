@@ -91,8 +91,13 @@ body.fullscreen-mode .bottom-section-wrapper { flex: 1 !important; }
     body.ak-display .ak-footer { display: none !important; }
     body.ak-display .ak-page {display: block !important;padding: 6px 8px 12px !important;max-width: 100% !important;overflow-x: clip !important;}
 
-    .ak-display-toolbar {position: sticky !important;top: 0 !important;z-index: 20 !important;flex-wrap: wrap !important;row-gap: 4px !important;margin: -6px -8px 6px -8px !important;padding: 6px 8px !important;background: rgba(2, 34, 48, 0.92) !important;backdrop-filter: blur(8px);-webkit-backdrop-filter: blur(8px);border-bottom: 1px solid rgba(170, 222, 229, 0.16);}
-    .ak-display-toolbar > span.ak-phone-only {order: -1 !important;flex: 0 0 100% !important;width: 100% !important;text-align: center !important;margin-bottom: 2px !important;}
+    .ak-display-toolbar {position: sticky !important;top: 0 !important;z-index: 20 !important;flex-wrap: nowrap !important;gap: 4px !important;margin: -6px -8px 6px -8px !important;padding: 4px 6px !important;background: rgba(2, 34, 48, 0.92) !important;backdrop-filter: blur(8px);-webkit-backdrop-filter: blur(8px);border-bottom: 1px solid rgba(170, 222, 229, 0.16);}
+    .ak-display-toolbar > span.ak-phone-only {display: none !important;}
+    .ak-display-toolbar > div:first-child {padding: 3px 6px !important;font-size: 9.5px !important;line-height: 1.1 !important;gap: 3px !important;white-space: nowrap !important;flex: 1 1 auto !important;min-width: 0 !important;}
+    .ak-display-toolbar > button {padding: 4px 5px !important;font-size: 10px !important;line-height: 1 !important;flex-shrink: 0 !important;}
+    .ak-display-toolbar > button svg,
+    .ak-display-toolbar > div svg {width: 12px !important;height: 12px !important;}
+    .ak-display-toolbar > div[title] {gap: 3px !important;flex-shrink: 0 !important;}
 
     .top-sections-wrapper { display: contents !important; }
     .display-container {display: flex !important;flex-direction: column !important;gap: var(--mob-section-gap) !important;min-width: 0 !important;width: 100% !important;}
@@ -350,8 +355,13 @@ html.ak-device-phone .ak-fs-btn { display: none !important; }
 html.ak-device-phone .ak-phone-only { display: inline-flex !important; }
 html.ak-device-phone span.ak-phone-only { display: block !important; }
 html.ak-device-phone body.ak-display .ak-page {display: block !important;padding: 6px 8px 12px !important;max-width: 100% !important;overflow-x: clip !important;}
-html.ak-device-phone .ak-display-toolbar {position: sticky !important;top: 0 !important;z-index: 20 !important;flex-wrap: wrap !important;row-gap: 4px !important;margin: -6px -8px 6px -8px !important;padding: 6px 8px !important;background: rgba(2, 34, 48, 0.92) !important;backdrop-filter: blur(8px);-webkit-backdrop-filter: blur(8px);border-bottom: 1px solid rgba(170, 222, 229, 0.16);}
-html.ak-device-phone .ak-display-toolbar > span.ak-phone-only {order: -1 !important;flex: 0 0 100% !important;width: 100% !important;text-align: center !important;margin-bottom: 2px !important;}
+html.ak-device-phone .ak-display-toolbar {position: sticky !important;top: 0 !important;z-index: 20 !important;flex-wrap: nowrap !important;gap: 4px !important;margin: -6px -8px 6px -8px !important;padding: 4px 6px !important;background: rgba(2, 34, 48, 0.92) !important;backdrop-filter: blur(8px);-webkit-backdrop-filter: blur(8px);border-bottom: 1px solid rgba(170, 222, 229, 0.16);}
+html.ak-device-phone .ak-display-toolbar > span.ak-phone-only {display: none !important;}
+html.ak-device-phone .ak-display-toolbar > div:first-child {padding: 3px 6px !important;font-size: 9.5px !important;line-height: 1.1 !important;gap: 3px !important;white-space: nowrap !important;flex: 1 1 auto !important;min-width: 0 !important;}
+html.ak-device-phone .ak-display-toolbar > button {padding: 4px 5px !important;font-size: 10px !important;line-height: 1 !important;flex-shrink: 0 !important;}
+html.ak-device-phone .ak-display-toolbar > button svg,
+html.ak-device-phone .ak-display-toolbar > div svg {width: 12px !important;height: 12px !important;}
+html.ak-device-phone .ak-display-toolbar > div[title] {gap: 3px !important;flex-shrink: 0 !important;}
 html.ak-device-phone .top-sections-wrapper { display: contents !important; }
 html.ak-device-phone .display-container {display: flex !important;flex-direction: column !important;gap: var(--phone-section-gap) !important;min-width: 0 !important;width: 100% !important;}
 html.ak-device-phone body.ak-display .ak-page [class~="bg-gray-800/80"] {min-height: 0 !important;height: auto !important;flex: 0 0 auto !important;padding: var(--phone-panel-pad) !important;box-sizing: border-box !important;max-width: 100% !important;}
