@@ -57,6 +57,30 @@ body.fullscreen-mode .bottom-section-wrapper { flex: 1 !important; }
    Спільні мобільні правила (портрет <768px та примусовий клас ak-device-phone)
    ========================================================================== */
 @media (max-width: 767px) {
+    body.ak-display {
+        /* --- Колонки --- */
+        --mob-calling-cols: 4;
+        --mob-waiting-cols: 4;
+
+        /* --- Рядки: звичайний режим --- */
+        --mob-top-rows: auto;
+        --mob-bottom-rows: auto;
+
+        /* --- Рядки: повний екран --- */
+        --mob-fs-top-rows: auto;
+        --mob-fs-bottom-rows: auto;
+
+        /* --- Розміри плиток та відступи --- */
+        --mob-tile-h: 48px;
+        --mob-tile-gap: 4px;
+        --mob-section-gap: 6px;
+        --mob-panel-pad: 7px 8px;
+        --mob-num-size: 10.5px;
+
+        /* Авто-розрахунок */
+        --mob-ice-cols: calc(var(--mob-calling-cols) + var(--mob-waiting-cols));
+    }
+
     .ak-phone-only { display: inline-flex !important; }
     span.ak-phone-only { display: block !important; }
     .ak-fs-btn { display: none !important; }
@@ -67,21 +91,26 @@ body.fullscreen-mode .bottom-section-wrapper { flex: 1 !important; }
     body.ak-display .ak-footer { display: none !important; }
     body.ak-display .ak-page {display: block !important;padding: 6px 8px 12px !important;max-width: 100% !important;overflow-x: clip !important;}
 
-    .ak-display-toolbar {position: sticky !important;top: 0 !important;z-index: 20 !important;flex-wrap: wrap !important;row-gap: 4px !important;margin: -6px -8px 6px -8px !important;padding: 6px 8px !important;background: rgba(2, 34, 48, 0.92) !important;backdrop-filter: blur(8px);-webkit-backdrop-filter: blur(8px);border-bottom: 1px solid rgba(170, 222, 229, 0.16);}
-    .ak-display-toolbar > span.ak-phone-only {order: -1 !important;flex: 0 0 100% !important;width: 100% !important;text-align: center !important;margin-bottom: 2px !important;}
+    .ak-display-toolbar {position: sticky !important;top: 0 !important;z-index: 20 !important;flex-wrap: nowrap !important;gap: 4px !important;margin: -6px -8px 6px -8px !important;padding: 4px 6px !important;background: rgba(2, 34, 48, 0.92) !important;backdrop-filter: blur(8px);-webkit-backdrop-filter: blur(8px);border-bottom: 1px solid rgba(170, 222, 229, 0.16);}
+    .ak-display-toolbar > span.ak-phone-only {display: none !important;}
+    .ak-display-toolbar > div:first-child {padding: 3px 6px !important;font-size: 9.5px !important;line-height: 1.1 !important;gap: 3px !important;white-space: nowrap !important;flex: 1 1 auto !important;min-width: 0 !important;}
+    .ak-display-toolbar > button {padding: 4px 5px !important;font-size: 10px !important;line-height: 1 !important;flex-shrink: 0 !important;}
+    .ak-display-toolbar > button svg,
+    .ak-display-toolbar > div svg {width: 12px !important;height: 12px !important;}
+    .ak-display-toolbar > div[title] {gap: 3px !important;flex-shrink: 0 !important;}
 
     .top-sections-wrapper { display: contents !important; }
-    .display-container {display: flex !important;flex-direction: column !important;gap: 6px !important;min-width: 0 !important;width: 100% !important;}
-    body.ak-display .ak-page [class~="bg-gray-800/80"] {min-height: 0 !important;height: auto !important;flex: 0 0 auto !important;padding: 7px 8px !important;box-sizing: border-box !important;max-width: 100% !important;}
+    .display-container {display: flex !important;flex-direction: column !important;gap: var(--mob-section-gap) !important;min-width: 0 !important;width: 100% !important;}
+    body.ak-display .ak-page [class~="bg-gray-800/80"] {min-height: 0 !important;height: auto !important;flex: 0 0 auto !important;padding: var(--mob-panel-pad) !important;box-sizing: border-box !important;max-width: 100% !important;}
     body.ak-display .ak-page h2 {font-size: 11px !important;line-height: 1.15 !important;margin-bottom: 5px !important;justify-content: center;text-align: center;}
 
     body.ak-display .top-sections-wrapper > div.ak-block-empty:nth-child(n),
     body.ak-display .bottom-section-wrapper.ak-block-empty {flex: 0 0 auto !important;height: auto !important;}
     .ak-block-empty > .m-auto {margin: 0 !important;padding: 2px 0 !important;font-size: 10px !important;}
 
-    body.ak-display .ak-tiles {display: grid !important;grid-template-columns: repeat(4, minmax(0, 1fr)) !important;gap: 4px !important;padding-right: 0 !important;overflow: visible !important;max-height: none !important;flex: none !important;}
-    body.ak-display .ak-tiles > div {height: 48px !important;padding: 2px 3px !important;gap: 1px !important;border-radius: 6px !important;min-width: 0 !important;}
-    .ak-tiles .tile-num {font-size: 10.5px !important;line-height: 1.05 !important;white-space: nowrap !important;letter-spacing: -0.02em;}
+    body.ak-display .ak-tiles {display: grid !important;grid-template-columns: repeat(var(--mob-calling-cols), minmax(0, 1fr)) !important;gap: var(--mob-tile-gap) !important;padding-right: 0 !important;overflow: visible !important;max-height: none !important;flex: none !important;}
+    body.ak-display .ak-tiles > div {height: var(--mob-tile-h) !important;padding: 2px 3px !important;gap: 1px !important;border-radius: 6px !important;min-width: 0 !important;}
+    .ak-tiles .tile-num {font-size: var(--mob-num-size) !important;line-height: 1.05 !important;white-space: nowrap !important;letter-spacing: -0.02em;}
     .ak-tiles .tile-people { font-size: 0.78em !important; font-weight: 400 !important; }
     .ak-tiles .tile-line { font-size: 8.5px !important; line-height: 1.05 !important; }
     .ak-tiles .tile-sizes {font-size: 7.5px !important;line-height: 1.05 !important;-webkit-line-clamp: 1 !important;}
@@ -92,6 +121,30 @@ body.fullscreen-mode .bottom-section-wrapper { flex: 1 !important; }
    Табло на телефоні — ландшафт (короткий екран по висоті, навіть якщо ширина >= 768px)
    ========================================================================== */
 @media (orientation: landscape) and (max-height: 520px) {
+    body.ak-display {
+        /* --- Колонки --- */
+        --land-calling-cols: 6;
+        --land-waiting-cols: 6;
+
+        /* --- Рядки: звичайний режим --- */
+        --land-top-rows: auto;
+        --land-bottom-rows: auto;
+
+        /* --- Рядки: повний екран --- */
+        --land-fs-top-rows: auto;
+        --land-fs-bottom-rows: auto;
+
+        /* --- Розміри плиток та відступи --- */
+        --land-tile-h: 44px;
+        --land-tile-gap: 4px;
+        --land-section-gap: 6px;
+        --land-panel-pad: 6px 8px;
+        --land-num-size: 11.5px;
+
+        /* Авто-розрахунок */
+        --land-ice-cols: calc(var(--land-calling-cols) + var(--land-waiting-cols));
+    }
+
     .ak-phone-only { display: inline-flex !important; }
     span.ak-phone-only { display: inline !important; }
     .ak-fs-btn { display: none !important; }
@@ -117,19 +170,19 @@ body.fullscreen-mode .bottom-section-wrapper { flex: 1 !important; }
 
     /* Вертикальний стек без втручання у display блоків з x-show */
     body.ak-display .display-container,
-    body.ak-display .display-container .top-sections-wrapper {display: flex !important;flex-direction: column !important;align-items: stretch !important;flex: 0 0 auto !important;width: 100% !important;max-width: 100% !important;height: auto !important;max-height: none !important;gap: 6px !important;min-width: 0 !important;}
+    body.ak-display .display-container .top-sections-wrapper {display: flex !important;flex-direction: column !important;align-items: stretch !important;flex: 0 0 auto !important;width: 100% !important;max-width: 100% !important;height: auto !important;max-height: none !important;gap: var(--land-section-gap) !important;min-width: 0 !important;}
     body.ak-display .display-container .top-sections-wrapper > div {grid-column: auto !important;flex: 0 0 auto !important;width: 100% !important;max-width: 100% !important;height: auto !important;min-width: 0 !important;}
     body.ak-display .display-container .bottom-section-wrapper {flex: 0 0 auto !important;width: 100% !important;max-width: 100% !important;height: auto !important;max-height: none !important;min-width: 0 !important;overflow: visible !important;}
-    body.ak-display .ak-page [class~="bg-gray-800/80"] {min-height: 0 !important;height: auto !important;flex: 0 0 auto !important;padding: 6px 8px !important;box-sizing: border-box !important;width: 100% !important;max-width: 100% !important;}
+    body.ak-display .ak-page [class~="bg-gray-800/80"] {min-height: 0 !important;height: auto !important;flex: 0 0 auto !important;padding: var(--land-panel-pad) !important;box-sizing: border-box !important;width: 100% !important;max-width: 100% !important;}
     body.ak-display .ak-page h2 {font-size: 11px !important;line-height: 1.15 !important;margin-bottom: 4px !important;justify-content: center;text-align: center;}
 
     body.ak-display .top-sections-wrapper > div.ak-block-empty:nth-child(n),
     body.ak-display .bottom-section-wrapper.ak-block-empty {flex: 0 0 auto !important;height: auto !important;}
     .ak-block-empty > .m-auto {margin: 0 !important;padding: 2px 0 !important;font-size: 10px !important;}
 
-    body.ak-display .ak-tiles {display: grid !important;grid-template-columns: repeat(6, minmax(0, 1fr)) !important;gap: 4px !important;padding-right: 0 !important;overflow: visible !important;max-height: none !important;flex: none !important;}
-    body.ak-display .ak-tiles > div {height: 44px !important;padding: 2px 4px !important;gap: 1px !important;border-radius: 6px !important;min-width: 0 !important;}
-    .ak-tiles .tile-num {font-size: 11.5px !important;line-height: 1.05 !important;letter-spacing: -0.03em;}
+    body.ak-display .ak-tiles {display: grid !important;grid-template-columns: repeat(var(--land-calling-cols), minmax(0, 1fr)) !important;gap: var(--land-tile-gap) !important;padding-right: 0 !important;overflow: visible !important;max-height: none !important;flex: none !important;}
+    body.ak-display .ak-tiles > div {height: var(--land-tile-h) !important;padding: 2px 4px !important;gap: 1px !important;border-radius: 6px !important;min-width: 0 !important;}
+    .ak-tiles .tile-num {font-size: var(--land-num-size) !important;line-height: 1.05 !important;letter-spacing: -0.03em;}
     .ak-tiles .tile-line,
     .ak-tiles .tile-sizes {font-size: 7.5px !important;line-height: 1.05 !important;}
     .ak-tiles .tile-label { display: none !important; }
@@ -139,14 +192,47 @@ body.fullscreen-mode .bottom-section-wrapper { flex: 1 !important; }
    Десктоп / планшети (>= 768px)
    ========================================================================== */
 @media (min-width: 768px) {
-    body.ak-display {--tile-row-step: 101px; --block-chrome-y: 56px; --top-rows: 8; --bottom-rows: 2; --fs-top-rows: 10; --fs-bottom-rows: 2;}
+    body.ak-display {
+        /* --- Колонки --- */
+        --dt-calling-cols: 5;
+        --dt-waiting-cols: 10;
+
+        /* --- Рядки: звичайний режим --- */
+        --dt-top-rows: 8;
+        --dt-bottom-rows: 2;
+
+        /* --- Рядки: повний екран --- */
+        --dt-fs-top-rows: 10;
+        --dt-fs-bottom-rows: 2;
+
+        /* --- Розміри плиток та відступи --- */
+        --dt-tile-h: 95px;
+        --dt-tile-gap: 6px;
+        --dt-section-gap: 8px;
+        --dt-panel-pad: initial;
+        --dt-num-size: initial;
+
+        /* Авто-розрахунок */
+        --dt-ice-cols: calc(var(--dt-calling-cols) + var(--dt-waiting-cols));
+
+        --tile-row-step: 101px;
+        --block-chrome-y: 56px;
+        --top-rows: var(--dt-top-rows);
+        --bottom-rows: var(--dt-bottom-rows);
+        --fs-top-rows: var(--dt-fs-top-rows);
+        --fs-bottom-rows: var(--dt-fs-bottom-rows);
+    }
+
+    body.ak-display.fullscreen-mode {
+        --bottom-rows: var(--dt-fs-bottom-rows);
+    }
 
     body.ak-display .display-container,
-    body.ak-display .top-sections-wrapper { gap: 8px !important; }
+    body.ak-display .top-sections-wrapper { gap: var(--dt-section-gap) !important; }
 
-    body.ak-display .top-sections-wrapper > div[x-show="showCalling"] .ak-tiles {display: grid !important;grid-template-columns: repeat(5, minmax(0, 1fr)) !important;gap: 6px !important;}
-    body.ak-display .top-sections-wrapper > div[x-show="showWaiting"] .ak-tiles {display: grid !important;grid-template-columns: repeat(10, minmax(0, 1fr)) !important;gap: 6px !important;}
-    body.ak-display .bottom-section-wrapper .ak-tiles {display: grid !important;grid-template-columns: repeat(15, minmax(0, 1fr)) !important;gap: 6px !important;}
+    body.ak-display .top-sections-wrapper > div[x-show="showCalling"] .ak-tiles {display: grid !important;grid-template-columns: repeat(var(--dt-calling-cols), minmax(0, 1fr)) !important;gap: var(--dt-tile-gap) !important;}
+    body.ak-display .top-sections-wrapper > div[x-show="showWaiting"] .ak-tiles {display: grid !important;grid-template-columns: repeat(var(--dt-waiting-cols), minmax(0, 1fr)) !important;gap: var(--dt-tile-gap) !important;}
+    body.ak-display .bottom-section-wrapper .ak-tiles {display: grid !important;grid-template-columns: repeat(var(--dt-ice-cols), minmax(0, 1fr)) !important;gap: var(--dt-tile-gap) !important;}
     body.ak-display .display-container {flex: 0 1 auto !important;max-height: 100% !important;min-height: 0 !important;}
     body.ak-display .top-sections-wrapper {flex: 0 1 auto !important;height: auto !important;max-height: calc(var(--top-rows) * var(--tile-row-step) + var(--block-chrome-y)) !important;min-height: 0 !important;}
     body.ak-display .bottom-section-wrapper {flex: 0 1 auto !important;height: auto !important;max-height: calc(var(--bottom-rows) * var(--tile-row-step) + var(--block-chrome-y)) !important;min-height: 0 !important;}
@@ -238,22 +324,51 @@ body.fullscreen-mode .bottom-section-wrapper { flex: 1 !important; }
 
 /* Примусова мобільна розкладка для телефонів незалежно від ширини/висоти екрана */
 html.ak-device-phone.ak-display-root,
-html.ak-device-phone body.ak-display {height: auto !important;max-height: none !important;min-height: 100dvh !important;overflow-x: clip !important;overflow-y: auto !important;}
+html.ak-device-phone body.ak-display {
+    /* --- Колонки --- */
+    --phone-calling-cols: 4;
+    --phone-waiting-cols: 4;
+
+    /* --- Рядки: звичайний режим --- */
+    --phone-top-rows: auto;
+    --phone-bottom-rows: auto;
+
+    /* --- Рядки: повний екран --- */
+    --phone-fs-top-rows: auto;
+    --phone-fs-bottom-rows: auto;
+
+    /* --- Розміри плиток та відступи --- */
+    --phone-tile-h: 48px;
+    --phone-tile-gap: 4px;
+    --phone-section-gap: 6px;
+    --phone-panel-pad: 7px 8px;
+    --phone-num-size: 10.5px;
+
+    /* Авто-розрахунок */
+    --phone-ice-cols: calc(var(--phone-calling-cols) + var(--phone-waiting-cols));
+
+    height: auto !important;max-height: none !important;min-height: 100dvh !important;overflow-x: clip !important;overflow-y: auto !important;
+}
 html.ak-device-phone body.ak-display .ak-header,
 html.ak-device-phone body.ak-display .ak-footer,
 html.ak-device-phone .ak-fs-btn { display: none !important; }
 html.ak-device-phone .ak-phone-only { display: inline-flex !important; }
 html.ak-device-phone span.ak-phone-only { display: block !important; }
 html.ak-device-phone body.ak-display .ak-page {display: block !important;padding: 6px 8px 12px !important;max-width: 100% !important;overflow-x: clip !important;}
-html.ak-device-phone .ak-display-toolbar {position: sticky !important;top: 0 !important;z-index: 20 !important;flex-wrap: wrap !important;row-gap: 4px !important;margin: -6px -8px 6px -8px !important;padding: 6px 8px !important;background: rgba(2, 34, 48, 0.92) !important;backdrop-filter: blur(8px);-webkit-backdrop-filter: blur(8px);border-bottom: 1px solid rgba(170, 222, 229, 0.16);}
-html.ak-device-phone .ak-display-toolbar > span.ak-phone-only {order: -1 !important;flex: 0 0 100% !important;width: 100% !important;text-align: center !important;margin-bottom: 2px !important;}
+html.ak-device-phone .ak-display-toolbar {position: sticky !important;top: 0 !important;z-index: 20 !important;flex-wrap: nowrap !important;gap: 4px !important;margin: -6px -8px 6px -8px !important;padding: 4px 6px !important;background: rgba(2, 34, 48, 0.92) !important;backdrop-filter: blur(8px);-webkit-backdrop-filter: blur(8px);border-bottom: 1px solid rgba(170, 222, 229, 0.16);}
+html.ak-device-phone .ak-display-toolbar > span.ak-phone-only {display: none !important;}
+html.ak-device-phone .ak-display-toolbar > div:first-child {padding: 3px 6px !important;font-size: 9.5px !important;line-height: 1.1 !important;gap: 3px !important;white-space: nowrap !important;flex: 1 1 auto !important;min-width: 0 !important;}
+html.ak-device-phone .ak-display-toolbar > button {padding: 4px 5px !important;font-size: 10px !important;line-height: 1 !important;flex-shrink: 0 !important;}
+html.ak-device-phone .ak-display-toolbar > button svg,
+html.ak-device-phone .ak-display-toolbar > div svg {width: 12px !important;height: 12px !important;}
+html.ak-device-phone .ak-display-toolbar > div[title] {gap: 3px !important;flex-shrink: 0 !important;}
 html.ak-device-phone .top-sections-wrapper { display: contents !important; }
-html.ak-device-phone .display-container {display: flex !important;flex-direction: column !important;gap: 6px !important;min-width: 0 !important;width: 100% !important;}
-html.ak-device-phone body.ak-display .ak-page [class~="bg-gray-800/80"] {min-height: 0 !important;height: auto !important;flex: 0 0 auto !important;padding: 7px 8px !important;box-sizing: border-box !important;max-width: 100% !important;}
+html.ak-device-phone .display-container {display: flex !important;flex-direction: column !important;gap: var(--phone-section-gap) !important;min-width: 0 !important;width: 100% !important;}
+html.ak-device-phone body.ak-display .ak-page [class~="bg-gray-800/80"] {min-height: 0 !important;height: auto !important;flex: 0 0 auto !important;padding: var(--phone-panel-pad) !important;box-sizing: border-box !important;max-width: 100% !important;}
 html.ak-device-phone body.ak-display .ak-page h2 {font-size: 11px !important;line-height: 1.15 !important;margin-bottom: 5px !important;justify-content: center;text-align: center;}
-html.ak-device-phone body.ak-display .ak-tiles {display: grid !important;grid-template-columns: repeat(4, minmax(0, 1fr)) !important;gap: 4px !important;padding-right: 0 !important;overflow: visible !important;max-height: none !important;flex: none !important;}
-html.ak-device-phone body.ak-display .ak-tiles > div {height: 48px !important;padding: 2px 3px !important;gap: 1px !important;border-radius: 6px !important;min-width: 0 !important;}
-html.ak-device-phone .ak-tiles .tile-num {font-size: 10.5px !important;line-height: 1.05 !important;white-space: nowrap !important;letter-spacing: -0.02em;}
+html.ak-device-phone body.ak-display .ak-tiles {display: grid !important;grid-template-columns: repeat(var(--phone-calling-cols), minmax(0, 1fr)) !important;gap: var(--phone-tile-gap) !important;padding-right: 0 !important;overflow: visible !important;max-height: none !important;flex: none !important;}
+html.ak-device-phone body.ak-display .ak-tiles > div {height: var(--phone-tile-h) !important;padding: 2px 3px !important;gap: 1px !important;border-radius: 6px !important;min-width: 0 !important;}
+html.ak-device-phone .ak-tiles .tile-num {font-size: var(--phone-num-size) !important;line-height: 1.05 !important;white-space: nowrap !important;letter-spacing: -0.02em;}
 html.ak-device-phone .ak-tiles .tile-people { font-size: 0.78em !important; font-weight: 400 !important; }
 html.ak-device-phone .ak-tiles .tile-line { font-size: 8.5px !important; line-height: 1.05 !important; }
 html.ak-device-phone .ak-tiles .tile-sizes {font-size: 7.5px !important;line-height: 1.05 !important;-webkit-line-clamp: 1 !important;}

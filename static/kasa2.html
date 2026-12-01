@@ -68,6 +68,21 @@
             </div>
         </div>
 
+        <!-- Попередження про відсутність вільних ковзанів для заблокованих квитків -->
+        <div x-show="blockedSizesWarning.length > 0" x-cloak
+             class="mb-4 px-3 py-1.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-wrap items-center gap-2">
+            <span class="font-semibold shrink-0">Не вистачає вільних ковзанів для квитків у черзі:</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+                <template x-for="entry in blockedSizesWarning" :key="'blocked-' + entry.size">
+                    <span class="px-2 py-0.5 rounded bg-white border border-amber-300 font-mono font-bold inline-flex items-center gap-1"
+                          :title="`В очікуючих квитках: ${entry.waitingPairs}, на льоду: ${entry.inUse}, вільно: ${entry.available}`">
+                        <span x-text="formatSizeKey ? formatSizeKey(entry.size) : entry.size"></span>
+                        <span class="text-[10px] text-amber-700" x-text="`(${entry.waitingPairs} пар · ${entry.available} вільно)`"></span>
+                    </span>
+                </template>
+            </div>
+        </div>
+
         <!-- Таблиця черги -->
         <div class="bg-white rounded-lg shadow overflow-x-auto">
 
