@@ -1,5 +1,6 @@
 function statsApp() {
     return {
+        ...inventoryMixin(),
         ...wsSyncMixin(),
 
         period: "today",
@@ -66,6 +67,91 @@ function statsApp() {
             }
         },
 
+        normalizeSizeToken(rawSize) {
+            const str = String(rawSize || "").trim()
+            if (!str) return ""
+            const formatted = typeof formatSizeKey === "function" ? formatSizeKey(str) : str
+            const num = typeof parseSizeNum === "function" ? parseSizeNum(formatted) : formatted
+            const cat = typeof parseSizeCat === "function"
+                ? parseSizeCat(formatted).replace(/[()]/g, "").trim().toLowerCase()
+                : ""
+            const shortCat = cat ? cat.slice(0, 3) : ""
+            return shortCat ? `${num}|${shortCat}` : `${num}|`
+        },
+
+        resolveInventoryEntry(rawSize) {
+            const inv = this.inventory || {}
+            const targetToken = this.normalizeSizeToken(rawSize)
+            if (!targetToken) return null
+
+            for (const [invKey, invVal] of Object.entries(inv)) {
+                if (this.normalizeSizeToken(invKey) === targetToken) {return { key: invKey, data: invVal || {} }}
+            }
+            return null
+        },
+
+        get waitingShortageSizes() {
+            const waitingStatuses = new Set(["ЧЕКАЄ", "WAITING", "ВИКЛИКАЄТЬСЯ", "CALLING"])
+            const tickets = Array.isArray(this.stats?.tickets) ? this.stats.tickets : []
+            const busyList = Array.isArray(this.stats?.extra?.busy_sizes) ? this.stats.extra.busy_sizes : []
+
+            // Count requested pairs per size across waiting tickets
+            const demandByToken = {}
+            const labelByToken = {}
+            for (const t of tickets) {
+                if (!t || !waitingStatuses.has(t.status) || !Array.isArray(t.shoe_sizes)) continue
+                for (const sz of t.shoe_sizes) {
+                    const token = this.normalizeSizeToken(sz)
+                    if (!token) continue
+                    demandByToken[token] = (demandByToken[token] || 0) + 1
+                    if (!labelByToken[token]) {
+                        labelByToken[token] = typeof formatSizeKey === "function" ? formatSizeKey(sz) : String(sz)
+                    }
+                }
+            }
+
+            const hasLiveInventory = this.inventory && Object.keys(this.inventory).length > 0
+            if (hasLiveInventory) {
+                const shortages = []
+                for (const [token, waitingCount] of Object.entries(demandByToken)) {
+                    if (waitingCount <= 0) continue
+                    const resolved = this.resolveInventoryEntry(labelByToken[token])
+                    const available = Number(resolved?.data?.available ?? 0)
+                    const missingCount = Math.max(0, waitingCount - available)
+                    if (missingCount > 0) {
+                        const busyMatch = busyList.find(b => this.normalizeSizeToken(b.size) === token)
+                        shortages.push({
+                            size: resolved?.key || labelByToken[token],
+                            waiting_count: waitingCount,
+                            missing_count: missingCount,
+                            in_use: Number(resolved?.data?.in_use ?? busyMatch?.in_use ?? 0),
+                            overdue_pairs: Number(busyMatch?.overdue_pairs ?? 0),
+                            available
+                        })
+                    }
+                }
+                return shortages
+            }
+
+            // Fallback if live inventory hasn't loaded yet
+            return busyList
+                .map((item) => {
+                    if (!item) return null
+                    const token = this.normalizeSizeToken(item.size)
+                    const waitingCount = demandByToken[token] ?? Number(item.waiting_count ?? item.in_queue ?? 0)
+                    const available = Number(item.available ?? 0)
+                    const missingCount = Math.max(0, waitingCount - available)
+                    if (waitingCount <= 0 || missingCount <= 0) return null
+                    return {
+                        ...item,
+                        waiting_count: waitingCount,
+                        missing_count: missingCount,
+                        available
+                    }
+                })
+                .filter(Boolean)
+        },
+
         buildConicGradient(segments) {
             const list = Array.isArray(segments) ? segments : []
             const total = list.reduce((acc, s) => acc + (Number(s.value) || 0), 0)
@@ -85,20 +171,20 @@ function statsApp() {
         },
 
         get categoryGradient() { return this.buildConicGradient(this.stats.category_breakdown) },
-
         get durationGradient() { return this.buildConicGradient(this.stats.duration_breakdown) },
 
         async fetchStats(selectedPeriod = this.period, { manual = false } = {}) {
             const periodChanged = selectedPeriod !== this.period
             this.period = selectedPeriod
-            if (periodChanged) {
-                this.currentPage = 1
-            }
+            if (periodChanged) {this.currentPage = 1}
             this.loading = true
             this.error = ""
             const startedAt = Date.now()
             try {
-                const res = await fetch(`/api/stats?period=${encodeURIComponent(this.period)}`)
+                const [res] = await Promise.all([
+                    fetch(`/api/stats?period=${encodeURIComponent(this.period)}`),
+                    typeof this.fetchInventory === "function" ? this.fetchInventory() : Promise.resolve()
+                ])
                 if (!res.ok) {
                     this.error = `Не вдалося завантажити статистику (${res.status})`
                     return
@@ -117,9 +203,7 @@ function statsApp() {
                         }
                     }
                 }
-                if (this.currentPage > this.totalPages) {
-                    this.currentPage = this.totalPages
-                }
+                if (this.currentPage > this.totalPages) {this.currentPage = this.totalPages}
                 const now = new Date()
                 this.lastUpdatedLabel = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
             } catch (e) {
@@ -128,9 +212,7 @@ function statsApp() {
             } finally {
                 if (manual) {
                     const elapsed = Date.now() - startedAt
-                    if (elapsed < 250) {
-                        await new Promise(resolve => setTimeout(resolve, 250 - elapsed))
-                    }
+                    if (elapsed < 250) {await new Promise(resolve => setTimeout(resolve, 250 - elapsed))}
                 }
                 this.loading = false
             }
@@ -188,22 +270,12 @@ function statsApp() {
         },
 
         get categorySlices() {return this.buildPieSlices(this.stats.category_breakdown)},
-
         get durationSlices() {return this.buildPieSlices(this.stats.duration_breakdown)},
 
         // --- Ticket list filtering & pagination ---
-        setTicketFilter(flt) {
-            this.ticketStatusFilter = flt
-            this.currentPage = 1
-        },
-
-        onTicketSearchInput() {
-            this.currentPage = 1
-        },
-
-        onPageSizeChange() {
-            this.currentPage = 1
-        },
+        setTicketFilter(flt) {this.ticketStatusFilter = flt; this.currentPage = 1},
+        onTicketSearchInput() {this.currentPage = 1},
+        onPageSizeChange() {this.currentPage = 1},
 
         get filteredTickets() {
             let list = Array.isArray(this.stats.tickets) ? this.stats.tickets : []
@@ -281,6 +353,7 @@ function statsApp() {
         get wsStatus() {return getWsStatus(this.wsConnected)},
 
         async init() {
+            if (typeof this.fetchInventory === "function") {await this.fetchInventory()}
             await this.fetchStats("today")
             this.initWebSocket()
         }
