@@ -351,15 +351,15 @@
                                 </div>
                             </template>
 
-                            <template x-if="stats.extra.busy_sizes && stats.extra.busy_sizes.length > 0">
+                            <template x-if="waitingShortageSizes.length > 0">
                                 <div>
-                                    <div class="text-[11px] text-amber-800 font-semibold mb-1">Зайняті на льоду / прострочені:</div>
+                                    <div class="text-[11px] text-amber-800 font-semibold mb-1">Не вистачає вільних ковзанів для черги:</div>
                                     <div class="flex flex-wrap gap-1.5">
-                                        <template x-for="item in stats.extra.busy_sizes" :key="'busy-' + item.size">
+                                        <template x-for="item in waitingShortageSizes" :key="'busy-' + item.size">
                                             <span class="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 font-mono font-bold inline-flex items-center gap-1"
-                                                  :title="`Видано: ${item.in_use}, прострочено: ${item.overdue_pairs}, вільно: ${item.available}`">
+                                                  :title="`Бракує: ${item.missing_count}, чекають: ${item.waiting_count}, вільно: ${item.available}, видано: ${item.in_use}, прострочено: ${item.overdue_pairs}`">
                                                 <span x-text="formatSizeKey ? formatSizeKey(item.size) : item.size"></span>
-                                                <span class="text-[10px] text-amber-700" x-text="`(${item.in_use} пар)`"></span>
+                                                <span class="text-[10px] text-amber-700" x-text="`(-${item.missing_count} · ${item.waiting_count} в черзі)`"></span>
                                                 <span x-show="item.overdue_pairs > 0" class="px-1 rounded bg-red-100 text-red-700 text-[10px]" x-text="`⏰${item.overdue_pairs}`"></span>
                                             </span>
                                         </template>
