@@ -25,7 +25,7 @@
             </div>
             <div x-show="editModal.issueStatus" class="space-y-2 pt-1" x-cloak>
                 <div class="flex flex-wrap gap-1.5">
-                    <template x-for="preset in ['Не підійшов розмір', 'Заміна пари', 'Брак застібки', 'Чекає на лавці']">
+                    <template x-for="preset in ['Не підійшов розмір', 'Заміна пари', 'Брак ковзанів', 'Чекає на лавці']">
                         <button type="button" @click="editModal.issueNote = preset" class="text-[11px] px-2 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition shadow-xs" x-text="preset"></button>
                     </template>
                 </div>

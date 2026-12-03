@@ -54,6 +54,11 @@ def ensure_columns():
                 conn.execute(text("ALTER TABLE queue ADD COLUMN issue_note TEXT DEFAULT NULL;"))
                 print("[DB MIGRATION] Додано колонку issue_note до таблиці queue.")
 
+            if "reminder_sent" not in queue_cols:
+                default_sql = "BOOLEAN NOT NULL DEFAULT 0" if not is_mysql else "TINYINT(1) NOT NULL DEFAULT 0"
+                conn.execute(text(f"ALTER TABLE queue ADD COLUMN reminder_sent {default_sql};"))
+                print("[DB MIGRATION] Додано колонку reminder_sent до таблиці queue.")
+
             if is_mysql and (phone_col := queue_cols.get("phone")):
                 is_nullable = (
                     phone_col["nullable"] if isinstance(phone_col, dict) else getattr(phone_col, "nullable", True)
