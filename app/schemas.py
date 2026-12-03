@@ -75,6 +75,7 @@ class QueueItemResponse(BaseModel):
     overtime_stopped_at: Optional[datetime] = None
     session_start: Optional[datetime]
     session_end: Optional[datetime]
+    reminder_sent: bool = False
 
     @field_validator("shoe_sizes", mode="before")
     @classmethod

@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.auth import verify_kasa1, verify_kasa2, verify_password
-from app.bot import send_telegram_notification
+from app.bot import send_telegram_notification, try_send_session_reminder
 from app.db import DBSession, get_db
 from app.inventory import revert_unfulfillable_calling_tickets
 from app.models import QueueItem, QueueStatus, User
@@ -21,6 +21,13 @@ ALLOWED_ISSUE_STATUSES = {"warning", "danger"}
 
 LACING_TIME = 5
 DEFAULT_TIME = 60
+
+
+def _should_reset_reminder(session_end: datetime | None, now: datetime) -> bool:
+    if not session_end:
+        return False
+    end_dt = session_end if session_end.tzinfo else session_end.replace(tzinfo=timezone.utc)
+    return (end_dt - now).total_seconds() > 300
 
 
 @router.websocket("/ws/queue")
@@ -182,11 +189,14 @@ async def extend_session(item_id: int, payload: ExtendSessionRequest, db: Sessio
     if item.status not in [QueueStatus.SERVED, "SERVED", "ОБСЛУГОВУЄТЬСЯ"]:
         raise HTTPException(status_code=400, detail="Можна продовжувати лише активні сесії")
 
+    now = datetime.now(timezone.utc)
     item.duration_minutes += payload.minutes
     if item.session_end:
         item.session_end += timedelta(minutes=payload.minutes)
 
     item.overtime_stopped_at = None
+    if _should_reset_reminder(item.session_end, now):
+        item.reminder_sent = False
 
     db.commit()
     db.refresh(item)
@@ -213,6 +223,19 @@ async def update_ticket_issue_status(item_id: int, payload: IssueStatusRequest, 
     db.refresh(item)
     await manager.broadcast("QUEUE_UPDATED")
     return item
+
+
+
+
+@router.post("/queue/{item_id}/remind", dependencies=[Depends(verify_kasa2)])
+async def trigger_session_reminder(item_id: int, db: Session = Depends(get_db)):
+    if not (item := db.query(QueueItem).filter(QueueItem.id == item_id).first()):
+        raise HTTPException(status_code=404, detail="Запис не знайдено")
+
+    sent = await try_send_session_reminder(db, item)
+    if sent:
+        await manager.broadcast("QUEUE_UPDATED")
+    return {"sent": sent, "reminder_sent": bool(item.reminder_sent)}
 
 
 @router.post("/queue/{item_id}/revert", dependencies=[Depends(verify_kasa2)])
@@ -322,6 +345,8 @@ async def skip_lacing_window(item_id: int, db: Session = Depends(get_db)):
 
     item.session_end = now + timedelta(minutes=duration + LACING_TIME)
     item.overtime_stopped_at = None
+    if _should_reset_reminder(item.session_end, now):
+        item.reminder_sent = False
 
     db.commit()
     db.refresh(item)
@@ -350,6 +375,8 @@ async def toggle_stop_timer(item_id: int, db: Session = Depends(get_db)):
         if item.session_end:
             item.session_end += paused_delta
         item.overtime_stopped_at = None
+        if _should_reset_reminder(item.session_end, now):
+            item.reminder_sent = False
 
     db.commit()
     db.refresh(item)
@@ -390,6 +417,8 @@ async def mass_extend_sessions(payload: MassExtendRequest, db: Session = Depends
                 item.session_end = now + timedelta(minutes=LACING_TIME + duration + LACING_TIME)
 
             item.overtime_stopped_at = None
+            if _should_reset_reminder(item.session_end, now):
+                item.reminder_sent = False
         updated_count += 1
 
     db.commit()

@@ -1,7 +1,8 @@
+import asyncio
 import contextlib
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import requests
 from telegram import Bot, KeyboardButton, ReplyKeyboardMarkup, Update
@@ -13,6 +14,7 @@ from app.models import QueueItem, QueueStatus
 logger = logging.getLogger(__name__)
 
 _application = None
+_reminder_task: asyncio.Task | None = None
 
 
 def normalize_phone(phone: str) -> str:
@@ -208,8 +210,61 @@ async def menu_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         db.close()
 
 
+async def try_send_session_reminder(db, item: QueueItem, now: datetime | None = None) -> bool:
+    if not item or item.reminder_sent:
+        return False
+    if item.status not in [QueueStatus.SERVED, "SERVED", "ОБСЛУГОВУЄТЬСЯ"]:
+        return False
+    if not item.telegram_chat_id or not item.session_end or item.overtime_stopped_at is not None:
+        return False
+
+    now = now or datetime.now(timezone.utc)
+    end_dt = item.session_end if item.session_end.tzinfo else item.session_end.replace(tzinfo=timezone.utc)
+
+    # Account for the 5-minute exit unlacing buffer at the end of session_end
+    skating_end = end_dt - timedelta(minutes=5)
+    remaining_sec = (skating_end - now).total_seconds()
+
+    if not (0 < remaining_sec <= 300):
+        return False
+
+    item.reminder_sent = True
+    db.commit()
+
+    text = f"⏱️ Нагадування! До завершення катання за талоном **#{item.ticket_number}** залишилося менше 5 хвилин (ще 5 хв на зняття ковзанів)."
+    await send_telegram_notification(str(item.telegram_chat_id), text)
+    return True
+
+
+async def _process_session_reminders():
+    now = datetime.now(timezone.utc)
+    db = SessionLocal()
+    try:
+        active_served = db.query(QueueItem).filter(
+            QueueItem.status.in_([QueueStatus.SERVED, "SERVED", "ОБСЛУГОВУЄТЬСЯ"]),
+            QueueItem.telegram_chat_id.isnot(None),
+            QueueItem.session_end.isnot(None),
+            QueueItem.overtime_stopped_at.is_(None),
+            QueueItem.reminder_sent.is_(False),
+        ).all()
+
+        for item in active_served:
+            await try_send_session_reminder(db, item, now)
+    finally:
+        db.close()
+
+
+async def _reminder_loop():
+    while True:
+        try:
+            await _process_session_reminders()
+        except Exception as e:
+            logger.error(f"Error in session reminder loop: {e}", exc_info=True)
+        await asyncio.sleep(30)
+
+
 async def init_telegram_bot():
-    global _application
+    global _application, _reminder_task
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     if not token:
         logger.warning("TELEGRAM_BOT_TOKEN not found, bot initialization skipped.")
@@ -225,9 +280,18 @@ async def init_telegram_bot():
     await _application.updater.start_polling()
     logger.info("Telegram bot initialized and polling started.")
 
+    if _reminder_task is None or _reminder_task.done():
+        _reminder_task = asyncio.create_task(_reminder_loop())
+
 
 async def stop_telegram_bot():
-    global _application
+    global _application, _reminder_task
+    if _reminder_task and not _reminder_task.done():
+        _reminder_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await _reminder_task
+        _reminder_task = None
+
     if _application:
         try:
             if _application.updater and _application.updater.running:

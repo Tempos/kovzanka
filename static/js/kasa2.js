@@ -12,6 +12,7 @@ function kasa2App() {
         // --- SORTING (за замовчуванням — за номером талона, щоб рядки не стрибали при зміні статусу) ---
         sortColumn: "ticket_number",
         sortAsc: true,
+        remindedTicketIds: new Set(),
 
         // --- MODALS (EDIT & CANCEL) ---
         editModal: {
@@ -516,11 +517,50 @@ function kasa2App() {
             }
         },
 
+        async checkSessionReminders() {
+            const nowMs = this.now
+            for (const item of this.queue) {
+                if (item.status !== "ОБСЛУГОВУЄТЬСЯ" && item.status !== "SERVED") continue
+                if (item.reminder_sent || item.overtime_stopped_at || !item.session_end) {
+                    if (!item.reminder_sent) this.remindedTicketIds.delete(item.id)
+                    continue
+                }
+                if (this.remindedTicketIds.has(item.id)) continue
+
+                const endMs = parseServerDate(item.session_end)?.getTime()
+                if (!endMs) continue
+
+                const remainingMs = endMs - nowMs
+                if (remainingMs > 0 && remainingMs <= 5 * 60 * 1000) {
+                    this.remindedTicketIds.add(item.id)
+                    item.reminder_sent = true
+                    try {
+                        const res = await fetch(`/api/queue/${item.id}/remind`, {
+                            method: "POST",
+                            headers: {"Content-Type": "application/json"},
+                        })
+                        if (!res.ok) {
+                            this.remindedTicketIds.delete(item.id)
+                            item.reminder_sent = false
+                        }
+                    } catch (e) {
+                        this.remindedTicketIds.delete(item.id)
+                        item.reminder_sent = false
+                        console.error("Помилка надсилання нагадування:", e)
+                    }
+                }
+            }
+        },
+
+
         // --- LIFECYCLE ---
         async init() {
             this.initScrollTop()
             await this.fetchInventory()
-            setInterval(() => {this.now = Date.now()}, 1000)
+            setInterval(() => {
+                this.now = Date.now()
+                void this.checkSessionReminders()
+            }, 1000)
             if (typeof this.fetchQueue === "function") await this.fetchQueue()
             this.initWebSocket()
         }
