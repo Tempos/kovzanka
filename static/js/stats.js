@@ -44,6 +44,9 @@ function statsApp() {
                 avg_wait_to_call_minutes: 0,
                 avg_call_to_ice_minutes: 0,
                 avg_actual_session_minutes: 0,
+                avg_ticket_cycle_minutes: 0,
+                median_ticket_cycle_minutes: 0,
+                ticket_cycle_sample_count: 0,
                 status_counts: {
                     waiting: 0,
                     calling: 0,

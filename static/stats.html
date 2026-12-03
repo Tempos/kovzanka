@@ -310,9 +310,13 @@
                             <span class="text-gray-600">Створення → Видача (мед.)</span>
                             <span class="font-mono font-bold text-gray-900" x-text="stats.extra.median_wait_to_ice_minutes + ' хв'"></span>
                         </div>
-                        <div class="flex items-center justify-between py-1">
+                        <div class="flex items-center justify-between py-1 border-b border-gray-100">
                             <span class="text-gray-600">Факт. вікно сеансу (з перевз.)</span>
                             <span class="font-mono font-bold text-gray-900" x-text="stats.extra.avg_actual_session_minutes + ' хв'"></span>
+                        </div>
+                        <div class="flex items-center justify-between py-1">
+                            <span class="text-gray-600">Повний цикл квитка (сер. / мед.)</span>
+                            <span class="font-mono font-bold text-emerald-700" x-text="stats.extra.avg_ticket_cycle_minutes + ' / ' + stats.extra.median_ticket_cycle_minutes + ' хв'"></span>
                         </div>
                     </div>
                 </div>
@@ -452,7 +456,20 @@
                                     <span x-text="'#' + t.ticket_number"></span>
                                     <span x-show="t.issue_status === 'warning'" title="Позначка: Увага" class="ml-1">🟡</span>
                                     <span x-show="t.issue_status === 'danger'" title="Позначка: Проблема" class="ml-1">🔴</span>
-                                    <span x-show="t.has_telegram" title="Підключено Telegram" class="ml-1">✈️</span>
+                                    <span x-show="t.has_telegram" title="Підключено Telegram" class="inline-flex items-center align-middle ml-1.5">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" class="w-4 h-4 inline-block shrink-0" aria-label="Підключено Telegram">
+                                            <defs>
+                                                <linearGradient :id="'tg-grad-' + t.id" x1="50%" x2="50%" y1="0%" y2="100%">
+                                                    <stop offset="0%" stop-color="#38AEEB"/>
+                                                    <stop offset="100%" stop-color="#279AD1"/>
+                                                </linearGradient>
+                                            </defs>
+                                            <g fill="none" fill-rule="evenodd">
+                                                <circle cx="8" cy="8" r="8" :fill="'url(#tg-grad-' + t.id + ')'"/>
+                                                <path fill="#FFF" d="M3.17 7.836a437.18 437.18 0 0 1 5.236-2.163c2.493-.994 2.84-1.139 3.177-1.144a.666.666 0 0 1 .397.147c.141.12.184.196.196.263.011.067.01.276-.002.395-.135 1.361-.648 4.504-.945 6.03-.126.645-.374.861-.614.882-.521.046-.917-.33-1.422-.648-.79-.497-1.054-.68-1.82-1.165-.887-.56-.522-.755-.017-1.258.132-.131 2.322-2.13 2.355-2.312.028-.16.038-.181-.034-.253-.073-.072-.16-.063-.216-.051-.08.017-1.286.78-3.62 2.29-.358.237-.682.352-.973.346-.32-.007-.937-.174-1.395-.317-.563-.176-1.01-.268-.97-.566.02-.155.242-.314.667-.476z"/>
+                                            </g>
+                                        </svg>
+                                    </span>
                                 </td>
                                 <td class="px-3 py-2.5 font-mono text-gray-600 whitespace-nowrap" x-text="t.created_at"></td>
                                 <td class="px-3 py-2.5">

@@ -68,6 +68,24 @@ def _is_overdue(item: QueueItem, now_utc: datetime) -> bool:
     return now_utc > end_utc
 
 
+def _wait_to_ice_minutes(item: QueueItem) -> float | None:
+    created_utc = _as_utc(item.created_at)
+    start_utc = _as_utc(item.session_start)
+    if not created_utc or not start_utc or start_utc < created_utc:
+        return None
+    return round((start_utc - created_utc).total_seconds() / 60.0, 1)
+
+
+def _ticket_cycle_minutes(item: QueueItem) -> float | None:
+    if item.status != QueueStatus.RETURNED:
+        return None
+    created_utc = _as_utc(item.created_at)
+    returned_utc = _as_utc(getattr(item, "returned_at", None))
+    if not created_utc or not returned_utc or returned_utc < created_utc:
+        return None
+    return round((returned_utc - created_utc).total_seconds() / 60.0, 1)
+
+
 def _serialize_ticket_row(item: QueueItem, now_utc: datetime) -> dict:
     created_kyiv = _as_kyiv(item.created_at)
     end_kyiv = _as_kyiv(item.session_end)
@@ -86,6 +104,7 @@ def _serialize_ticket_row(item: QueueItem, now_utc: datetime) -> dict:
         "created_at": created_kyiv.strftime("%d.%m %H:%M") if created_kyiv else "—",
         "session_end": end_kyiv.strftime("%H:%M") if end_kyiv else "—",
         "wait_minutes": _wait_to_ice_minutes(item),
+        "cycle_minutes": _ticket_cycle_minutes(item),
         "is_overdue": _is_overdue(item, now_utc),
         "is_stopped": item.overtime_stopped_at is not None,
         "issue_status": item.issue_status or "",
@@ -94,12 +113,6 @@ def _serialize_ticket_row(item: QueueItem, now_utc: datetime) -> dict:
         "has_telegram": bool(item.telegram_chat_id),
     }
 
-def _wait_to_ice_minutes(item: QueueItem) -> float | None:
-    created_utc = _as_utc(item.created_at)
-    start_utc = _as_utc(item.session_start)
-    if not created_utc or not start_utc or start_utc < created_utc:
-        return None
-    return round((start_utc - created_utc).total_seconds() / 60.0, 1)
 
 def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
     now_utc = datetime.now(timezone.utc)
@@ -235,6 +248,7 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
     wait_to_call_mins: list[float] = []
     call_to_ice_mins: list[float] = []
     actual_session_mins: list[float] = []
+    ticket_cycle_mins: list[float] = []
 
     for item in items:
         created_utc = _as_utc(item.created_at)
@@ -252,11 +266,17 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
         if start_utc and end_utc and end_utc >= start_utc:
             actual_session_mins.append((end_utc - start_utc).total_seconds() / 60.0)
 
+        cycle_min = _ticket_cycle_minutes(item)
+        if cycle_min is not None:
+            ticket_cycle_mins.append(cycle_min)
+
     avg_wait_to_ice = round(sum(wait_to_ice_mins) / len(wait_to_ice_mins), 1) if wait_to_ice_mins else 0.0
     median_wait_to_ice = round(float(median(wait_to_ice_mins)), 1) if wait_to_ice_mins else 0.0
     avg_wait_to_call = round(sum(wait_to_call_mins) / len(wait_to_call_mins), 1) if wait_to_call_mins else 0.0
     avg_call_to_ice = round(sum(call_to_ice_mins) / len(call_to_ice_mins), 1) if call_to_ice_mins else 0.0
     avg_actual_session = round(sum(actual_session_mins) / len(actual_session_mins), 1) if actual_session_mins else 0.0
+    avg_ticket_cycle = round(sum(ticket_cycle_mins) / len(ticket_cycle_mins), 1) if ticket_cycle_mins else 0.0
+    median_ticket_cycle = round(float(median(ticket_cycle_mins)), 1) if ticket_cycle_mins else 0.0
 
     status_counts = {
         "waiting": sum(item.status == QueueStatus.WAITING for item in items),
@@ -358,6 +378,9 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
             "avg_wait_to_call_minutes": avg_wait_to_call,
             "avg_call_to_ice_minutes": avg_call_to_ice,
             "avg_actual_session_minutes": avg_actual_session,
+            "avg_ticket_cycle_minutes": avg_ticket_cycle,
+            "median_ticket_cycle_minutes": median_ticket_cycle,
+            "ticket_cycle_sample_count": len(ticket_cycle_mins),
             "status_counts": status_counts,
             "warning_count": warning_count,
             "danger_count": danger_count,
