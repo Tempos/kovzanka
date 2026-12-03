@@ -1,4 +1,4 @@
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from statistics import median
 from typing import Literal
@@ -20,6 +20,20 @@ ACTIVE_STATUSES = {
     QueueStatus.WAITING,
     QueueStatus.CALLING,
     QueueStatus.SERVED,
+}
+
+# Non-cancelled tickets represent real skate demand; cancelled tickets are tracked
+# separately as a potential drop-off / friction signal.
+DEMAND_STATUSES = {
+    QueueStatus.WAITING,
+    QueueStatus.CALLING,
+    QueueStatus.SERVED,
+    QueueStatus.RETURNED,
+}
+
+WAITING_QUEUE_STATUSES = {
+    QueueStatus.WAITING,
+    QueueStatus.CALLING,
 }
 
 LACING_BUFFER = 10  # 5m entry lacing + 5m exit unlacing in queue.py
@@ -49,6 +63,29 @@ def _period_start(period: PeriodKey, now_kyiv: datetime) -> datetime | None:
 def _is_hockey_size(size_label: str) -> bool:
     low = size_label.lower()
     return "хок" in low or "hok" in low
+
+
+def _normalize_size_group_key(raw_label: str) -> tuple[str, str]:
+    """Normalize size + category into a canonical grouping key and display label.
+
+    Examples:
+      "38 (фігурні)" / "38 фіг." -> ("38|fig", "38 (фігурні)")
+      "42 (хокейні)" / "42 хок." -> ("42|hok", "42 (хокейні)")
+    """
+    cleaned = " ".join(str(raw_label or "").strip().split())
+    is_hok = _is_hockey_size(cleaned)
+    cat_tag = "hok" if is_hok else "fig"
+    cat_label = "хокейні" if is_hok else "фігурні"
+
+    num_part = ""
+    for ch in cleaned:
+        if ch.isdigit() or ch == ".":
+            num_part += ch
+        elif num_part:
+            break
+    num_norm = num_part.rstrip(".") if num_part else cleaned.lower()
+    display = f"{num_norm} ({cat_label})" if num_norm else cleaned
+    return f"{num_norm}|{cat_tag}", display
 
 
 def _is_overdue(item: QueueItem, now_utc: datetime) -> bool:
@@ -112,6 +149,142 @@ def _serialize_ticket_row(item: QueueItem, now_utc: datetime) -> dict:
         "comment": item.comment or "",
         "has_telegram": bool(item.telegram_chat_id),
     }
+
+
+def _build_size_analysis(
+    items: list[QueueItem],
+    inventory_rows: list[SkateInventory],
+    live_inventory: dict,
+    overdue_pairs_by_key: Counter[str],
+) -> list[dict]:
+    """Build a unified owner/maintainer size demand & deficit table for the period.
+
+    Key formulas per normalized size + category:
+      usable_stock   = max(0, total_stock - maintenance_count)
+      period_deficit = max(0, demand_count - usable_stock)
+      load_ratio     = demand_count / max(1, usable_stock)
+      queue_shortage = max(0, waiting_count - available)
+    """
+    stock_by_group: dict[str, dict] = {}
+    for row in inventory_rows:
+        g_key, g_label = _normalize_size_group_key(row.size)
+        resolved_key = _resolve_size_key(row.size, live_inventory)
+        live_entry = live_inventory.get(resolved_key) or {}
+        if g_key not in stock_by_group:
+            stock_by_group[g_key] = {
+                "group_key": g_key,
+                "size": g_label,
+                "total_stock": 0,
+                "maintenance_count": 0,
+                "available": 0,
+                "in_use": 0,
+                "overdue_pairs": 0,
+            }
+        entry = stock_by_group[g_key]
+        entry["total_stock"] += int(row.total_stock or 0)
+        entry["maintenance_count"] += int(row.maintenance_count or 0)
+        entry["available"] += int(live_entry.get("available", 0))
+        entry["in_use"] += int(live_entry.get("in_use", 0))
+        entry["overdue_pairs"] += int(overdue_pairs_by_key.get(resolved_key, 0))
+
+    demand_by_group: Counter[str] = Counter()
+    waiting_by_group: Counter[str] = Counter()
+    cancelled_by_group: Counter[str] = Counter()
+    waits_by_group: defaultdict[str, list[float]] = defaultdict(list)
+    labels_by_group: dict[str, str] = {}
+
+    for item in items:
+        wait_min = _wait_to_ice_minutes(item)
+        for raw_sz in (item.shoe_sizes or []):
+            s_str = str(raw_sz).strip()
+            if not s_str:
+                continue
+            g_key, g_label = _normalize_size_group_key(s_str)
+            labels_by_group.setdefault(g_key, g_label)
+
+            if item.status in DEMAND_STATUSES:
+                demand_by_group[g_key] += 1
+            if item.status in WAITING_QUEUE_STATUSES:
+                waiting_by_group[g_key] += 1
+            if item.status == QueueStatus.CANCELLED:
+                cancelled_by_group[g_key] += 1
+            if wait_min is not None:
+                waits_by_group[g_key].append(wait_min)
+
+    all_keys = set(stock_by_group.keys()) | set(demand_by_group.keys()) | set(cancelled_by_group.keys())
+    rows: list[dict] = []
+
+    for g_key in all_keys:
+        inv = stock_by_group.get(g_key, {})
+        label = inv.get("size") or labels_by_group.get(g_key) or g_key
+        total_stock = int(inv.get("total_stock", 0))
+        maintenance_count = int(inv.get("maintenance_count", 0))
+        usable_stock = max(0, total_stock - maintenance_count)
+        available = int(inv.get("available", 0))
+        in_use = int(inv.get("in_use", 0))
+        overdue_pairs = int(inv.get("overdue_pairs", 0))
+
+        demand_count = int(demand_by_group.get(g_key, 0))
+        waiting_count = int(waiting_by_group.get(g_key, 0))
+        cancelled_count = int(cancelled_by_group.get(g_key, 0))
+
+        # Period deficit compares period demand against current usable stock (excl. maintenance).
+        period_deficit = max(0, demand_count - usable_stock)
+        load_ratio = round(demand_count / max(1, usable_stock), 2)
+        queue_shortage = max(0, waiting_count - available)
+        maintenance_share = round((maintenance_count / total_stock) * 100) if total_stock > 0 else 0
+
+        waits = waits_by_group.get(g_key, [])
+        avg_wait = round(sum(waits) / len(waits), 1) if waits else None
+
+        # Priority score combines immediate queue shortage, zero/low usable stock under demand,
+        # and high demand-to-usable-stock load ratio.
+        if queue_shortage > 0 or (demand_count > 0 and usable_stock == 0):
+            priority = "high"
+            priority_label = "Критично"
+        elif period_deficit > 0 or load_ratio >= 1.5 or maintenance_share >= 40:
+            priority = "medium"
+            priority_label = "Посилити"
+        elif demand_count > 0:
+            priority = "ok"
+            priority_label = "Норма"
+        else:
+            priority = "idle"
+            priority_label = "Без попиту"
+
+        rows.append({
+            "group_key": g_key,
+            "size": label,
+            "demand_count": demand_count,
+            "total_stock": total_stock,
+            "maintenance_count": maintenance_count,
+            "maintenance_share": maintenance_share,
+            "usable_stock": usable_stock,
+            "available": available,
+            "in_use": in_use,
+            "overdue_pairs": overdue_pairs,
+            "waiting_count": waiting_count,
+            "cancelled_count": cancelled_count,
+            "period_deficit": period_deficit,
+            "load_ratio": load_ratio,
+            "queue_shortage": queue_shortage,
+            "avg_wait_minutes": avg_wait,
+            "priority": priority,
+            "priority_label": priority_label,
+        })
+
+    priority_rank = {"high": 0, "medium": 1, "ok": 2, "idle": 3}
+    rows.sort(
+        key=lambda r: (
+            priority_rank.get(r["priority"], 9),
+            -r["queue_shortage"],
+            -r["period_deficit"],
+            -r["load_ratio"],
+            -r["demand_count"],
+            r["size"],
+        )
+    )
+    return rows
 
 
 def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
@@ -237,7 +410,6 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
         for sz, cnt in size_counter.most_common(10)
     ]
 
-    # --- Extra analytics (additive, leaves existing payload unchanged) ---
     overdue_items = [item for item in items if _is_overdue(item, now_utc)]
     overdue_count = len(overdue_items)
     overdue_guests = sum(
@@ -344,6 +516,8 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
     unmatched_sizes.sort()
     busy_sizes.sort(key=lambda x: (-x["overdue_pairs"], -x["in_use"], x["size"]))
 
+    size_analysis = _build_size_analysis(items, inventory_rows, live_inventory, overdue_pairs_by_key)
+
     tickets_list = [
         _serialize_ticket_row(item, now_utc)
         for item in sorted(items, key=lambda x: x.ticket_number, reverse=True)
@@ -395,5 +569,6 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
             "maintenance_rate": maintenance_rate,
             "unmatched_sizes": unmatched_sizes,
             "busy_sizes": busy_sizes,
+            "size_analysis": size_analysis,
         },
     }
