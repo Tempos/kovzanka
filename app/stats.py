@@ -70,13 +70,7 @@ def _is_overdue(item: QueueItem, now_utc: datetime) -> bool:
 
 def _serialize_ticket_row(item: QueueItem, now_utc: datetime) -> dict:
     created_kyiv = _as_kyiv(item.created_at)
-    created_utc = _as_utc(item.created_at)
-    start_utc = _as_utc(item.session_start)
     end_kyiv = _as_kyiv(item.session_end)
-
-    wait_minutes = None
-    if created_utc and start_utc and start_utc >= created_utc:
-        wait_minutes = round((start_utc - created_utc).total_seconds() / 60.0, 1)
 
     status_val = item.status.value if hasattr(item.status, "value") else str(item.status)
     sizes = [str(s).strip() for s in (item.shoe_sizes or []) if str(s).strip()]
@@ -91,7 +85,7 @@ def _serialize_ticket_row(item: QueueItem, now_utc: datetime) -> dict:
         "duration_minutes": item.duration_minutes or 60,
         "created_at": created_kyiv.strftime("%d.%m %H:%M") if created_kyiv else "—",
         "session_end": end_kyiv.strftime("%H:%M") if end_kyiv else "—",
-        "wait_minutes": wait_minutes,
+        "wait_minutes": _wait_to_ice_minutes(item),
         "is_overdue": _is_overdue(item, now_utc),
         "is_stopped": item.overtime_stopped_at is not None,
         "issue_status": item.issue_status or "",
@@ -100,6 +94,12 @@ def _serialize_ticket_row(item: QueueItem, now_utc: datetime) -> dict:
         "has_telegram": bool(item.telegram_chat_id),
     }
 
+def _wait_to_ice_minutes(item: QueueItem) -> float | None:
+    created_utc = _as_utc(item.created_at)
+    start_utc = _as_utc(item.session_start)
+    if not created_utc or not start_utc or start_utc < created_utc:
+        return None
+    return round((start_utc - created_utc).total_seconds() / 60.0, 1)
 
 def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
     now_utc = datetime.now(timezone.utc)
@@ -127,9 +127,10 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
     issue_count = sum(item.issue_status is not None for item in items)
     stopped_count = sum(item.overtime_stopped_at is not None for item in items)
 
+    non_cancelled_items = [item for item in items if item.status != QueueStatus.CANCELLED]
     avg_duration = (
-        round(sum(item.duration_minutes or 60 for item in items) / total_tickets)
-        if total_tickets > 0
+        round(sum(item.duration_minutes or 60 for item in non_cancelled_items) / len(non_cancelled_items))
+        if non_cancelled_items
         else 0
     )
 
@@ -241,8 +242,9 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
         start_utc = _as_utc(item.session_start)
         end_utc = _as_utc(item.session_end)
 
-        if created_utc and start_utc and start_utc >= created_utc:
-            wait_to_ice_mins.append((start_utc - created_utc).total_seconds() / 60.0)
+        wait_min = _wait_to_ice_minutes(item)
+        if wait_min is not None:
+            wait_to_ice_mins.append(wait_min)
         if created_utc and called_utc and called_utc >= created_utc:
             wait_to_call_mins.append((called_utc - created_utc).total_seconds() / 60.0)
         if called_utc and start_utc and start_utc >= called_utc:
