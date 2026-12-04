@@ -26,7 +26,7 @@ function kasa2App() {
             activeTab: "figure",
             comment: "",
             issueStatus: "", // "" | "warning" | "danger"
-            issueNote: ""
+            issueNote: "",
         },
         cancelModal: {open: false, id: null, ticketNumber: "", reason: "", error: ""},
         openTechBreakModal() {
@@ -66,7 +66,7 @@ function kasa2App() {
                 "ВИКЛИКАЄТЬСЯ": 1,
                 "CALLING": 1,
                 "ОБСЛУГОВУЄТЬСЯ": 2,
-                "SERVED": 2
+                "SERVED": 2,
             }
             const keyOf = (item) => {
                 switch (this.sortColumn) {
@@ -109,7 +109,7 @@ function kasa2App() {
         get activeQueue() {return this.sortItems(this.filteredActiveQueue)},
         get filteredActiveQueue() {
             let items = this.queue.filter(i =>
-                ["ЧЕКАЄ", "ВИКЛИКАЄТЬСЯ", "ОБСЛУГОВУЄТЬСЯ", "WAITING", "CALLING", "SERVED"].includes(i.status)
+                ["ЧЕКАЄ", "ВИКЛИКАЄТЬСЯ", "ОБСЛУГОВУЄТЬСЯ", "WAITING", "CALLING", "SERVED"].includes(i.status),
             )
 
             const flt = this.issueFilter
@@ -124,7 +124,7 @@ function kasa2App() {
         },
         get closedQueue() {
             let items = this.queue.filter(i =>
-                ["ПОВЕРНЕНО", "СКАСОВАНО", "RETURNED", "CANCELLED"].includes(i.status)
+                ["ПОВЕРНЕНО", "СКАСОВАНО", "RETURNED", "CANCELLED"].includes(i.status),
             )
 
             if (this.issueFilter) return [] // фільтр проблемних стосується лише активних квитків
@@ -149,7 +149,7 @@ function kasa2App() {
         get issueTickets() {
             return this.queue.filter(i =>
                 ["ЧЕКАЄ", "ВИКЛИКАЄТЬСЯ", "ОБСЛУГОВУЄТЬСЯ", "WAITING", "CALLING", "SERVED"].includes(i.status)
-                && (i.issue_status === "warning" || i.issue_status === "danger")
+                && (i.issue_status === "warning" || i.issue_status === "danger"),
             )
         },
         get warningTicketsCount() {return this.issueTickets.filter(i => i.issue_status === "warning").length},
@@ -208,7 +208,7 @@ function kasa2App() {
                 size,
                 waitingPairs,
                 inUse: Number(this.inventory[size]?.in_use ?? 0),
-                available: Number(this.inventory[size]?.available ?? 0)
+                available: Number(this.inventory[size]?.available ?? 0),
             }))
         },
 
@@ -240,8 +240,8 @@ function kasa2App() {
                     body: JSON.stringify({
                         minutes: mins,
                         username: cleanUsername,
-                        password: this.techBreakModal.password
-                    })
+                        password: this.techBreakModal.password,
+                    }),
                 })
                 if (res.ok) {
                     this.techBreakModal.open = false
@@ -271,7 +271,7 @@ function kasa2App() {
                 activeTab: "figure",
                 comment: item.comment || "",
                 issueStatus: item.issue_status || "",
-                issueNote: item.issue_note || ""
+                issueNote: item.issue_note || "",
             }
             if (typeof this.fetchInventory === "function") {this.fetchInventory()}
         },
@@ -298,8 +298,8 @@ function kasa2App() {
                         shoe_sizes: this.editModal.sizes,
                         comment: this.editModal.comment,
                         issue_status: this.editModal.issueStatus || null,
-                        issue_note: this.editModal.issueStatus ? (this.editModal.issueNote || null) : null
-                    })
+                        issue_note: this.editModal.issueStatus ? (this.editModal.issueNote || null) : null,
+                    }),
                 })
                 if (res.ok) {
                     this.editModal.open = false
@@ -336,7 +336,7 @@ function kasa2App() {
                 id: item.id,
                 ticketNumber: item.ticket_number,
                 reason: "",
-                error: ""
+                error: "",
             }
         },
 
@@ -350,7 +350,7 @@ function kasa2App() {
                 const res = await fetch(`/api/queue/${this.cancelModal.id}/cancel`, {
                     method: "POST",
                     headers: {"Content-Type": "application/json"},
-                    body: JSON.stringify({reason: this.cancelModal.reason})
+                    body: JSON.stringify({reason: this.cancelModal.reason}),
                 })
                 if (res.ok) {
                     this.cancelModal.open = false
@@ -386,15 +386,21 @@ function kasa2App() {
             if (!item) return
 
             const currentStatus = item.status
+            const prevStoppedAt = item.overtime_stopped_at
             item.status = newStatus
+            if (newStatus === "ПОВЕРНЕНО") {item.overtime_stopped_at = null}
 
             try {
                 const response = await fetch(
                     `/api/queue/${itemId}/status?status=${encodeURIComponent(newStatus)}&expected_status=${encodeURIComponent(currentStatus)}`,
                     {method: "PATCH", headers: {"Content-Type": "application/json"}})
-                if (!response.ok) {await this.fetchQueue()}
+                if (!response.ok) {
+                    item.overtime_stopped_at = prevStoppedAt
+                    await this.fetchQueue()
+                }
             } catch (e) {
                 console.error("Помилка зміни статусу:", e)
+                item.overtime_stopped_at = prevStoppedAt
                 await this.fetchQueue()
             }
         },
@@ -405,7 +411,7 @@ function kasa2App() {
 
             try {
                 const response = await fetch(`/api/queue/${itemId}/extend`, {
-                    method: "PATCH", headers: {"Content-Type": "application/json"}, body: JSON.stringify({minutes})
+                    method: "PATCH", headers: {"Content-Type": "application/json"}, body: JSON.stringify({minutes}),
                 })
                 if (!response.ok) await this.fetchQueue()
             } catch (e) {
@@ -417,7 +423,7 @@ function kasa2App() {
         async revertStatus(itemId) {
             try {
                 const response = await fetch(`/api/queue/${itemId}/revert`, {
-                    method: "POST", headers: {"Content-Type": "application/json"}
+                    method: "POST", headers: {"Content-Type": "application/json"},
                 })
                 if (!response.ok) {
                     const err = await response.text()
@@ -432,7 +438,7 @@ function kasa2App() {
             try {
                 const response = await fetch(`/api/queue/${itemId}/stop-timer`, {
                     method: "POST",
-                    headers: {"Content-Type": "application/json"}
+                    headers: {"Content-Type": "application/json"},
                 })
                 if (!response.ok) await this.fetchQueue()
             } catch (e) {
@@ -468,7 +474,7 @@ function kasa2App() {
             try {
                 const response = await fetch(`/api/queue/${itemId}/skip-lacing`, {
                     method: "POST",
-                    headers: {"Content-Type": "application/json"}
+                    headers: {"Content-Type": "application/json"},
                 })
                 await this.fetchQueue()
                 if (!response.ok) {console.warn("Пропуск перевзування відхилено сервером:", response.status)}
@@ -499,7 +505,7 @@ function kasa2App() {
                 const res = await fetch(`/api/queue/${itemId}/issue`, {
                     method: "PATCH",
                     headers: {"Content-Type": "application/json"},
-                    body: JSON.stringify({issue_status: status})
+                    body: JSON.stringify({issue_status: status}),
                 })
                 if (!res.ok) {
                     if (item) {
@@ -552,7 +558,6 @@ function kasa2App() {
             }
         },
 
-
         // --- LIFECYCLE ---
         async init() {
             this.initScrollTop()
@@ -563,6 +568,6 @@ function kasa2App() {
             }, 1000)
             if (typeof this.fetchQueue === "function") await this.fetchQueue()
             this.initWebSocket()
-        }
+        },
     }
 }
