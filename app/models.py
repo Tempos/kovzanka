@@ -61,7 +61,8 @@ class QueueItem(Base):
 
     # time
     called_at = Column(DateTime, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now(timezone.utc))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+    returned_at = Column(DateTime, nullable=True)
     duration_minutes: Mapped[int] = mapped_column(Integer, default=60)
     overtime_stopped_at = Column(DateTime, nullable=True)
     session_start: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)

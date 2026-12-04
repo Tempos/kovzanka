@@ -5,6 +5,7 @@ function statsApp() {
 
         period: "today",
         metricMode: "guests", // "guests" | "tickets"
+        showAllSizeAnalysis: false,
         loading: false,
         lastUpdatedLabel: "",
         error: "",
@@ -28,7 +29,7 @@ function statsApp() {
                 issue_count: 0,
                 stopped_count: 0,
                 total_stock: 0,
-                total_maintenance: 0
+                total_maintenance: 0,
             },
             series: [],
             category_breakdown: [],
@@ -44,12 +45,15 @@ function statsApp() {
                 avg_wait_to_call_minutes: 0,
                 avg_call_to_ice_minutes: 0,
                 avg_actual_session_minutes: 0,
+                avg_ticket_cycle_minutes: 0,
+                median_ticket_cycle_minutes: 0,
+                ticket_cycle_sample_count: 0,
                 status_counts: {
                     waiting: 0,
                     calling: 0,
                     served: 0,
                     returned: 0,
-                    cancelled: 0
+                    cancelled: 0,
                 },
                 warning_count: 0,
                 danger_count: 0,
@@ -63,8 +67,9 @@ function statsApp() {
                 live_available_stock: 0,
                 maintenance_rate: 0,
                 unmatched_sizes: [],
-                busy_sizes: []
-            }
+                busy_sizes: [],
+                size_analysis: [],
+            },
         },
 
         normalizeSizeToken(rawSize) {
@@ -85,7 +90,7 @@ function statsApp() {
             if (!targetToken) return null
 
             for (const [invKey, invVal] of Object.entries(inv)) {
-                if (this.normalizeSizeToken(invKey) === targetToken) {return { key: invKey, data: invVal || {} }}
+                if (this.normalizeSizeToken(invKey) === targetToken) { return {key: invKey, data: invVal || {}} }
             }
             return null
         },
@@ -126,7 +131,7 @@ function statsApp() {
                             missing_count: missingCount,
                             in_use: Number(resolved?.data?.in_use ?? busyMatch?.in_use ?? 0),
                             overdue_pairs: Number(busyMatch?.overdue_pairs ?? 0),
-                            available
+                            available,
                         })
                     }
                 }
@@ -146,16 +151,28 @@ function statsApp() {
                         ...item,
                         waiting_count: waitingCount,
                         missing_count: missingCount,
-                        available
+                        available,
                     }
                 })
                 .filter(Boolean)
         },
 
+        // Sizes that warrant attention for buying/restocking or fixing maintenance bottlenecks
+        get deficitCandidates() {
+            const list = Array.isArray(this.stats?.extra?.size_analysis) ? this.stats.extra.size_analysis : []
+            return list.filter(r => r.priority === "high" || r.priority === "medium")
+        },
+
+        get visibleSizeAnalysisRows() {
+            const list = Array.isArray(this.stats?.extra?.size_analysis) ? this.stats.extra.size_analysis : []
+            if (this.showAllSizeAnalysis) return list
+            return list.filter(r => r.demand_count > 0 || r.queue_shortage > 0 || r.priority === "high" || r.priority === "medium")
+        },
+
         buildConicGradient(segments) {
             const list = Array.isArray(segments) ? segments : []
             const total = list.reduce((acc, s) => acc + (Number(s.value) || 0), 0)
-            if (total <= 0) {return "conic-gradient(#475569 0% 100%)"}
+            if (total <= 0) { return "conic-gradient(#475569 0% 100%)" }
 
             let current = 0
             const parts = []
@@ -173,52 +190,60 @@ function statsApp() {
         get categoryGradient() { return this.buildConicGradient(this.stats.category_breakdown) },
         get durationGradient() { return this.buildConicGradient(this.stats.duration_breakdown) },
 
-        async fetchStats(selectedPeriod = this.period, { manual = false } = {}) {
+        async fetchStats(selectedPeriod = this.period, {manual = false} = {}) {
             const periodChanged = selectedPeriod !== this.period
             this.period = selectedPeriod
-            if (periodChanged) {this.currentPage = 1}
+            if (periodChanged) { this.currentPage = 1 }
             this.loading = true
             this.error = ""
             const startedAt = Date.now()
             try {
                 const [res] = await Promise.all([
                     fetch(`/api/stats?period=${encodeURIComponent(this.period)}`),
-                    typeof this.fetchInventory === "function" ? this.fetchInventory() : Promise.resolve()
+                    typeof this.fetchInventory === "function" ? this.fetchInventory() : Promise.resolve(),
                 ])
                 if (!res.ok) {
                     this.error = `Не вдалося завантажити статистику (${res.status})`
                     return
                 }
                 const data = await res.json()
+                const activeStatuses = new Set(["ЧЕКАЄ", "ВИКЛИКАЄТЬСЯ", "ОБСЛУГОВУЄТЬСЯ", "WAITING", "CALLING", "SERVED"])
+                const normalizedTickets = Array.isArray(data.tickets)
+                    ? data.tickets.map(t => ({
+                        ...t,
+                        is_stopped: Boolean(t.is_stopped) && activeStatuses.has(t.status),
+                    }))
+                    : []
                 this.stats = {
                     ...this.stats,
                     ...data,
-                    tickets: Array.isArray(data.tickets) ? data.tickets : [],
+                    tickets: normalizedTickets,
                     extra: {
                         ...this.stats.extra,
                         ...(data.extra || {}),
+                        size_analysis: Array.isArray(data.extra?.size_analysis) ? data.extra.size_analysis : [],
                         status_counts: {
                             ...this.stats.extra.status_counts,
-                            ...((data.extra && data.extra.status_counts) || {})
-                        }
-                    }
+                            ...((data.extra && data.extra.status_counts) || {}),
+                        },
+                    },
                 }
-                if (this.currentPage > this.totalPages) {this.currentPage = this.totalPages}
+                if (this.currentPage > this.totalPages) { this.currentPage = this.totalPages }
                 const now = new Date()
-                this.lastUpdatedLabel = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
+                this.lastUpdatedLabel = now.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false})
             } catch (e) {
                 console.error("Помилка завантаження статистики:", e)
                 this.error = "Помилка мережі при завантаженні статистики"
             } finally {
                 if (manual) {
                     const elapsed = Date.now() - startedAt
-                    if (elapsed < 250) {await new Promise(resolve => setTimeout(resolve, 250 - elapsed))}
+                    if (elapsed < 250) { await new Promise(resolve => setTimeout(resolve, 250 - elapsed)) }
                 }
                 this.loading = false
             }
         },
 
-        seriesValue(point) {return this.metricMode === "tickets" ? (point.tickets || 0) : (point.guests || 0)},
+        seriesValue(point) { return this.metricMode === "tickets" ? (point.tickets || 0) : (point.guests || 0) },
 
         get maxSeriesValue() {
             if (!this.stats.series || this.stats.series.length === 0) return 1
@@ -241,7 +266,7 @@ function statsApp() {
                     value: 0,
                     percent: 100,
                     color: "#e2e8f0",
-                    isEmpty: true
+                    isEmpty: true,
                 }]
             }
 
@@ -264,18 +289,20 @@ function statsApp() {
                         color: s.color || "#3b82f6",
                         dashArray,
                         dashOffset,
-                        isEmpty: false
+                        isEmpty: false,
                     }
                 })
         },
 
-        get categorySlices() {return this.buildPieSlices(this.stats.category_breakdown)},
-        get durationSlices() {return this.buildPieSlices(this.stats.duration_breakdown)},
+        get categorySlices() { return this.buildPieSlices(this.stats.category_breakdown) },
+        get durationSlices() { return this.buildPieSlices(this.stats.duration_breakdown) },
 
-        // --- Ticket list filtering & pagination ---
-        setTicketFilter(flt) {this.ticketStatusFilter = flt; this.currentPage = 1},
-        onTicketSearchInput() {this.currentPage = 1},
-        onPageSizeChange() {this.currentPage = 1},
+        setTicketFilter(flt) {
+            this.ticketStatusFilter = flt;
+            this.currentPage = 1
+        },
+        onTicketSearchInput() { this.currentPage = 1 },
+        onPageSizeChange() { this.currentPage = 1 },
 
         get filteredTickets() {
             let list = Array.isArray(this.stats.tickets) ? this.stats.tickets : []
@@ -333,7 +360,7 @@ function statsApp() {
             const total = this.totalPages
             const current = Math.min(Math.max(1, this.currentPage), total)
             if (total <= 7) {
-                return Array.from({ length: total }, (_, i) => i + 1)
+                return Array.from({length: total}, (_, i) => i + 1)
             }
             const pages = [1]
             const left = Math.max(2, current - 1)
@@ -350,12 +377,12 @@ function statsApp() {
             this.currentPage = Math.min(Math.max(1, p), this.totalPages)
         },
 
-        get wsStatus() {return getWsStatus(this.wsConnected)},
+        get wsStatus() { return getWsStatus(this.wsConnected) },
 
         async init() {
-            if (typeof this.fetchInventory === "function") {await this.fetchInventory()}
+            if (typeof this.fetchInventory === "function") { await this.fetchInventory() }
             await this.fetchStats("today")
             this.initWebSocket()
-        }
+        },
     }
 }

@@ -225,8 +225,6 @@ async def update_ticket_issue_status(item_id: int, payload: IssueStatusRequest, 
     return item
 
 
-
-
 @router.post("/queue/{item_id}/remind", dependencies=[Depends(verify_kasa2)])
 async def trigger_session_reminder(item_id: int, db: Session = Depends(get_db)):
     if not (item := db.query(QueueItem).filter(QueueItem.id == item_id).first()):
@@ -246,6 +244,7 @@ async def revert_ticket_status(item_id: int, db: Session = Depends(get_db)):
     # Step backward through the workflow states
     if ticket.status == QueueStatus.RETURNED:
         ticket.status = QueueStatus.SERVED
+        ticket.returned_at = None
     elif ticket.status == QueueStatus.SERVED:
         ticket.status = QueueStatus.CALLING
         ticket.called_at = datetime.now(timezone.utc)
@@ -287,6 +286,7 @@ async def update_status(item_id: int, status: QueueStatus, db: DBSession):
 
     was_not_served = str(old_status) not in [str(QueueStatus.SERVED), "SERVED", "ОБСЛУГОВУЄТЬСЯ"]
     is_now_served = str(status) in [str(QueueStatus.SERVED), "SERVED", "ОБСЛУГОВУЄТЬСЯ"]
+    is_now_returned = str(status) in [str(QueueStatus.RETURNED), "RETURNED", "ПОВЕРНЕНО"]
 
     if is_calling and not item.called_at:
         item.called_at = now
@@ -297,6 +297,9 @@ async def update_status(item_id: int, status: QueueStatus, db: DBSession):
         item.overtime_stopped_at = None
         # 5m entry lacing + skating duration + 5m exit unlacing buffer
         item.session_end = now + timedelta(minutes=LACING_TIME + duration + LACING_TIME)
+
+    if is_now_returned and not item.returned_at:
+        item.returned_at = now
 
     db.commit()
 

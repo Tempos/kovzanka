@@ -18,8 +18,8 @@
     {% include "templates/nav.html" %}
 </header>
 
-<main class="ak-page">
-    <div class="w-full px-4 sm:px-8 space-y-6">
+<main class="ak-page w-full max-w-none" style="max-width: 100%;">
+    <div class="w-full max-w-none px-2 sm:px-4 2xl:px-6 space-y-6">
         <!-- Верхня панель: заголовок, період, оновлення та статус WS -->
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div>
@@ -62,59 +62,65 @@
         </template>
 
         <!-- Верхній ряд KPI-карток -->
-        <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
-            <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 border-t-4 border-t-blue-600">
-                <div class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Гостей / Квитків</div>
-                <div class="mt-2 flex items-baseline justify-between gap-2">
-                    <span class="text-2xl font-bold text-gray-900" x-text="stats.kpis.guests_count"></span>
-                    <span class="text-xs font-mono text-gray-500" x-text="stats.kpis.tickets_count + ' кв.'"></span>
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-3.5 border-t-4 border-t-blue-600">
+                <div class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider truncate">Гостей / Квитків</div>
+                <div class="mt-2 flex items-baseline justify-between gap-1.5">
+                    <span class="text-xl font-bold text-gray-900" x-text="stats.kpis.guests_count + ' / ' + stats.kpis.tickets_count"></span>
+                    <span class="text-[11px] font-mono text-gray-500 whitespace-nowrap" x-text="'~' + (stats.kpis.tickets_count ? (stats.kpis.guests_count / stats.kpis.tickets_count).toFixed(1) : 0) + ' г/кв.'"></span>
                 </div>
             </div>
 
-            <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 border-t-4 border-t-emerald-600">
-                <div class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Завершено</div>
-                <div class="mt-2 flex items-baseline justify-between gap-2">
-                    <span class="text-2xl font-bold text-gray-900" x-text="stats.kpis.returned_count"></span>
-                    <span class="text-xs font-semibold text-emerald-700" x-text="stats.kpis.completion_rate + '%'"></span>
+            <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-3.5 border-t-4 border-t-emerald-600">
+                <div class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider truncate">Завершено</div>
+                <div class="mt-2 flex items-baseline justify-between gap-1.5">
+                    <span class="text-xl font-bold text-gray-900" x-text="stats.kpis.returned_count"></span>
+                    <span class="text-xs font-semibold text-emerald-700 whitespace-nowrap" x-text="stats.kpis.completion_rate + '%'"></span>
                 </div>
             </div>
 
-            <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 border-t-4 border-t-amber-500">
-                <div class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Активні зараз</div>
-                <div class="mt-2 flex items-baseline justify-between gap-2">
-                    <span class="text-2xl font-bold text-gray-900" x-text="stats.kpis.active_count"></span>
-                    <span class="text-xs font-mono text-amber-700" x-text="'⏸ ' + stats.kpis.stopped_count"></span>
+            <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-3.5 border-t-4 border-t-amber-500">
+                <div class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider truncate">Активні / Затримка</div>
+                <div class="mt-2 flex items-baseline justify-between gap-1.5">
+                    <div class="text-xl font-bold font-mono whitespace-nowrap" :title="'Активні: ' + stats.kpis.active_count + ' · Прострочені: ' + stats.extra.overdue_count + ' (' + stats.extra.overdue_guests + ' гост.) · На паузі: ' + stats.kpis.stopped_count">
+                        <span class="text-gray-900" x-text="stats.kpis.active_count"></span>
+                        <span class="text-gray-400">/</span>
+                        <span :class="stats.extra.overdue_count > 0 ? 'text-red-600' : 'text-gray-900'" x-text="stats.extra.overdue_count"></span>
+                    </div>
+                    <span x-show="stats.kpis.active_count > 0" class="text-xs font-mono text-amber-700 whitespace-nowrap" :title="'Зупинено таймерів: ' + stats.kpis.stopped_count" x-text="'⏸ ' + stats.kpis.stopped_count"></span>
                 </div>
             </div>
 
-            <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 border-t-4 border-t-indigo-600">
-                <div class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Сер. сеанс</div>
-                <div class="mt-2 flex items-baseline justify-between gap-2">
-                    <span class="text-2xl font-bold text-gray-900" x-text="stats.kpis.avg_duration_minutes + ' хв'"></span>
+            <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-3.5 border-t-4 border-t-rose-500">
+                <div class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider truncate">З позначками</div>
+                <div class="mt-2 flex items-baseline justify-between gap-1.5">
+                    <span class="text-xl font-bold text-gray-900" x-text="stats.kpis.issue_count"></span>
+                    <span class="text-[11px] font-mono text-red-600 whitespace-nowrap" x-text="'✕ ' + stats.kpis.cancelled_count + ' скас.'"></span>
                 </div>
             </div>
 
-            <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 border-t-4 border-t-rose-500">
-                <div class="text-xs font-semibold text-gray-500 uppercase tracking-wider">З позначками</div>
-                <div class="mt-2 flex items-baseline justify-between gap-2">
-                    <span class="text-2xl font-bold text-gray-900" x-text="stats.kpis.issue_count"></span>
-                    <span class="text-xs font-mono text-red-600" x-text="'✕ ' + stats.kpis.cancelled_count + ' скас.'"></span>
+            <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-3.5 border-t-4 border-t-cyan-600">
+                <div class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider truncate">Парк ковзанів</div>
+                <div class="mt-2 flex items-baseline justify-between gap-1.5">
+                    <span class="text-xl font-bold text-gray-900 font-mono whitespace-nowrap" x-text="stats.extra.live_available_stock + ' / ' + stats.extra.usable_stock"
+                          :title="'Доступно зараз: ' + stats.extra.live_available_stock + ' · Придатних: ' + stats.extra.usable_stock + ' · Усього в парку: ' + stats.kpis.total_stock"></span>
+                    <span class="text-xs font-mono text-gray-500 whitespace-nowrap" :title="'На обслуговуванні: ' + stats.kpis.total_maintenance" x-text="'🔧 ' + stats.kpis.total_maintenance"></span>
                 </div>
             </div>
 
-            <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 border-t-4 border-t-cyan-600">
-                <div class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Парк ковзанів</div>
-                <div class="mt-2 flex items-baseline justify-between gap-2">
-                    <span class="text-2xl font-bold text-gray-900" x-text="stats.kpis.total_stock"></span>
-                    <span class="text-xs font-mono text-gray-500" x-text="'🔧 ' + stats.kpis.total_maintenance"></span>
+            <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-3.5 border-t-4 border-t-sky-600">
+                <div class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider truncate">Telegram / Сповіщення</div>
+                <div class="mt-2 flex items-baseline justify-between gap-1.5">
+                    <span class="text-xl font-bold text-gray-900" x-text="stats.extra.telegram_linked_count"></span>
+                    <span class="text-[11px] font-mono text-sky-700 whitespace-nowrap" x-text="stats.extra.telegram_linked_rate + '% · 🔔 ' + stats.extra.reminder_sent_count"></span>
                 </div>
             </div>
         </div>
 
         <!-- Основна сітка: стовпчаста діаграма зліва + дві кругові діаграми справа -->
-        <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-6">
             <!-- Стовпчаста діаграма -->
-            <div class="xl:col-span-6 bg-white rounded-lg border border-gray-200 shadow-sm p-5 flex flex-col justify-between">
+            <div class="xl:col-span-7 bg-white rounded-lg border border-gray-200 shadow-sm p-5 flex flex-col justify-between">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
                     <div>
                         <h2 class="text-base font-bold text-gray-800" x-text="period === 'today' ? 'Активність по годинах' : 'Активність по днях'"></h2>
@@ -146,7 +152,7 @@
             </div>
 
             <!-- Дві кругові діаграми праворуч -->
-            <div class="xl:col-span-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="xl:col-span-5 grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                 <!-- Кругова 1: Фігурні vs Хокейні -->
                 <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-5 flex flex-col justify-between">
                     <h2 class="text-base font-bold text-gray-800 mb-3">Фігурні / Хокейні</h2>
@@ -203,20 +209,139 @@
             </div>
         </div>
 
-        <!-- Популярні розміри ковзанів -->
-        <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-5">
-            <h2 class="text-base font-bold text-gray-800 mb-3">Популярні розміри у замовленнях</h2>
-            <template x-if="stats.top_sizes.length === 0">
-                <div class="text-sm text-gray-400">Немає даних про розміри за обраний період</div>
-            </template>
-            <div class="flex flex-wrap gap-2">
-                <template x-for="row in stats.top_sizes" :key="row.size">
-                    <div class="px-3 py-1.5 rounded-md bg-slate-50 border border-slate-200 text-xs font-mono flex items-center gap-2">
-                        <span class="font-bold text-slate-800" x-text="formatSizeKey ? formatSizeKey(row.size) : row.size"></span>
-                        <span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-bold" x-text="row.count"></span>
-                    </div>
+        <!-- Популярні розміри ковзанів та дефіцитні розміри -->
+        <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-5 space-y-4">
+            <div>
+                <h2 class="text-base font-bold text-gray-800 mb-3">Популярні розміри у замовленнях</h2>
+                <template x-if="stats.top_sizes.length === 0">
+                    <div class="text-sm text-gray-400">Немає даних про розміри за обраний період</div>
+                </template>
+                <div class="flex flex-wrap gap-2">
+                    <template x-for="row in stats.top_sizes" :key="row.size">
+                        <div class="px-3 py-1.5 rounded-md bg-slate-50 border border-slate-200 text-xs font-mono flex items-center gap-2">
+                            <span class="font-bold text-slate-800" x-text="formatSizeKey ? formatSizeKey(row.size) : row.size"></span>
+                            <span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-bold" x-text="row.count"></span>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Дефіцитні розміри (тимчасово нижче популярних) -->
+            <div class="pt-3 border-t border-gray-100">
+                <h3 class="text-sm font-bold text-gray-800 mb-2.5">Дефіцитні розміри</h3>
+
+                <template x-if="waitingShortageSizes.length === 0 && (!stats.extra.unmatched_sizes || stats.extra.unmatched_sizes.length === 0)">
+                    <div class="text-xs text-gray-400">Дефіцитних розмірів зараз немає</div>
+                </template>
+
+                <div class="flex flex-wrap gap-2">
+                    <template x-for="item in waitingShortageSizes" :key="'def-short-' + item.size">
+                        <div class="px-3 py-1.5 rounded-md bg-amber-50 border border-amber-200 text-xs font-mono flex items-center gap-2"
+                             :title="`Бракує: ${item.missing_count}, у черзі: ${item.waiting_count}, вільно: ${item.available}, на льоду: ${item.in_use}`">
+                            <span class="font-bold text-amber-950" x-text="formatSizeKey ? formatSizeKey(item.size) : item.size"></span>
+                            <span class="px-1.5 py-0.5 rounded bg-amber-200/80 text-amber-950 font-bold" x-text="'-' + item.missing_count"></span>
+                        </div>
+                    </template>
+
+                    <template x-for="sz in (stats.extra.unmatched_sizes || [])" :key="'def-zero-' + sz">
+                        <div class="px-3 py-1.5 rounded-md bg-red-50 border border-red-200 text-xs font-mono flex items-center gap-2"
+                             title="0 вільних пар у наявності">
+                            <span class="font-bold text-red-900" x-text="formatSizeKey ? formatSizeKey(sz) : sz"></span>
+                            <span class="px-1.5 py-0.5 rounded bg-red-100 text-red-800 font-bold">0 вільно</span>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </div>
+
+        <!-- Аналіз розмірів та дефіциту (попит за період + поточний парк/ремонт/черга) -->
+        <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-5 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+                <div>
+                    <h2 class="text-base font-bold text-gray-800">Аналіз розмірів та дефіциту</h2>
+                    <p class="text-xs text-gray-500">Попит — за обраний період (без скасованих); залишки, ремонт і черга — поточні.</p>
+                </div>
+                <button type="button" @click="showAllSizeAnalysis = !showAllSizeAnalysis"
+                        class="self-start px-2.5 py-1 rounded border border-gray-300 bg-white hover:bg-gray-50 text-xs font-medium text-gray-700 transition cursor-pointer">
+                    <span x-text="showAllSizeAnalysis ? 'Лише активні / дефіцитні' : 'Усі розміри парку'"></span>
+                </button>
+            </div>
+
+            <!-- Короткі підказки по кандидатах на докупівлю / увагу -->
+            <div class="flex flex-wrap items-center gap-2" x-show="deficitCandidates.length > 0">
+                <span class="text-xs font-semibold text-gray-600">Пріоритет уваги:</span>
+                <template x-for="c in deficitCandidates" :key="'cand-' + c.group_key">
+                    <span class="px-2.5 py-1 rounded-md text-xs font-mono border inline-flex items-center gap-1.5"
+                          :class="c.priority === 'high' ? 'bg-red-50 border-red-200 text-red-900' : 'bg-amber-50 border-amber-200 text-amber-950'">
+                        <span class="font-bold" x-text="c.size"></span>
+                        <span x-show="c.queue_shortage > 0" class="font-bold" x-text="`черга -${c.queue_shortage}`"></span>
+                        <span x-show="c.period_deficit > 0" x-text="`дефіцит період -${c.period_deficit}`"></span>
+                        <span x-text="`(${c.load_ratio}×)`"></span>
+                    </span>
                 </template>
             </div>
+
+            <template x-if="visibleSizeAnalysisRows.length === 0">
+                <div class="text-sm text-gray-400">Немає даних для аналізу розмірів за обраний період</div>
+            </template>
+
+            <template x-if="visibleSizeAnalysisRows.length > 0">
+                <div class="overflow-x-auto border border-gray-200 rounded-lg">
+                    <table class="w-full divide-y divide-gray-200 text-left text-xs">
+                        <thead class="bg-gray-50 text-gray-500 uppercase tracking-wider font-semibold">
+                        <tr>
+                            <th class="px-3 py-2.5">Розмір</th>
+                            <th class="px-3 py-2.5">Попит</th>
+                            <th class="px-3 py-2.5">Парк / Ремонт</th>
+                            <th class="px-3 py-2.5">Вільно / На льоду</th>
+                            <th class="px-3 py-2.5">Навантаження</th>
+                            <th class="px-3 py-2.5">Сер. очік.</th>
+                            <th class="px-3 py-2.5">Скас.</th>
+                            <th class="px-3 py-2.5">Сигнал</th>
+                        </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-200 bg-white font-mono">
+                        <template x-for="r in visibleSizeAnalysisRows" :key="r.group_key">
+                            <tr class="hover:bg-gray-50 transition-colors">
+                                <td class="px-3 py-2.5 font-bold text-gray-900 whitespace-nowrap" x-text="r.size"></td>
+                                <td class="px-3 py-2.5 text-gray-800 whitespace-nowrap" x-text="r.demand_count + ' пар'"></td>
+                                <td class="px-3 py-2.5 text-gray-700 whitespace-nowrap">
+                                    <span x-text="r.total_stock"></span>
+                                    <span x-show="r.maintenance_count > 0" class="text-amber-700"
+                                          x-text="`(🔧 ${r.maintenance_count} · ${r.maintenance_share}%)`"></span>
+                                </td>
+                                <td class="px-3 py-2.5 text-gray-700 whitespace-nowrap">
+                                    <span class="font-bold text-emerald-700" x-text="r.available"></span>
+                                    <span class="text-gray-400">/</span>
+                                    <span x-text="r.in_use"></span>
+                                    <span x-show="r.overdue_pairs > 0" class="text-red-600 font-bold" x-text="` (⏰${r.overdue_pairs})`"></span>
+                                </td>
+                                <td class="px-3 py-2.5 text-gray-800 whitespace-nowrap">
+                                    <span x-text="r.load_ratio + '×'"></span>
+                                    <span x-show="r.period_deficit > 0" class="text-amber-800" x-text="` (-${r.period_deficit})`"></span>
+                                </td>
+                                <td class="px-3 py-2.5 text-gray-700 whitespace-nowrap"
+                                    x-text="r.avg_wait_minutes !== null ? (r.avg_wait_minutes + ' хв') : '—'"></td>
+                                <td class="px-3 py-2.5 whitespace-nowrap"
+                                    :class="r.cancelled_count > 0 ? 'text-red-600 font-bold' : 'text-gray-400'"
+                                    x-text="r.cancelled_count"></td>
+                                <td class="px-3 py-2.5 whitespace-nowrap font-sans">
+                                    <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1"
+                                          :class="{
+                                              'bg-red-100 text-red-800': r.priority === 'high',
+                                              'bg-amber-100 text-amber-900': r.priority === 'medium',
+                                              'bg-slate-100 text-slate-600': r.priority === 'ok' || r.priority === 'idle'
+                                          }">
+                                        <span x-text="r.priority_label"></span>
+                                        <span x-show="r.queue_shortage > 0" class="font-mono" x-text="`(-${r.queue_shortage} черга)`"></span>
+                                    </span>
+                                </td>
+                            </tr>
+                        </template>
+                        </tbody>
+                    </table>
+                </div>
+            </template>
         </div>
 
         <!-- Додаткова аналітика (нижче основної без зміни існуючих блоків) -->
@@ -224,41 +349,6 @@
             <div>
                 <div class="ak-eyebrow">Деталізація черги та таймінгів</div>
                 <h2 class="text-lg font-bold text-gray-800">Додаткова аналітика</h2>
-            </div>
-
-            <!-- Додаткові KPI-картки -->
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-                <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 border-t-4 border-t-red-600">
-                    <div class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Прострочені зараз</div>
-                    <div class="mt-2 flex items-baseline justify-between gap-2">
-                        <span class="text-2xl font-bold text-red-600" x-text="stats.extra.overdue_count"></span>
-                        <span class="text-xs font-mono text-gray-500" x-text="stats.extra.overdue_guests + ' гост.'"></span>
-                    </div>
-                </div>
-
-                <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 border-t-4 border-t-violet-600">
-                    <div class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Очікування до льоду</div>
-                    <div class="mt-2 flex items-baseline justify-between gap-2">
-                        <span class="text-2xl font-bold text-gray-900" x-text="stats.extra.avg_wait_to_ice_minutes + ' хв'"></span>
-                        <span class="text-xs font-mono text-gray-500" x-text="'мед. ' + stats.extra.median_wait_to_ice_minutes + ' хв'"></span>
-                    </div>
-                </div>
-
-                <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 border-t-4 border-t-sky-600">
-                    <div class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Telegram / Сповіщення</div>
-                    <div class="mt-2 flex items-baseline justify-between gap-2">
-                        <span class="text-2xl font-bold text-gray-900" x-text="stats.extra.telegram_linked_count"></span>
-                        <span class="text-xs font-mono text-sky-700" x-text="stats.extra.telegram_linked_rate + '% · 🔔 ' + stats.extra.reminder_sent_count"></span>
-                    </div>
-                </div>
-
-                <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 border-t-4 border-t-teal-600">
-                    <div class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Доступний парк зараз</div>
-                    <div class="mt-2 flex items-baseline justify-between gap-2">
-                        <span class="text-2xl font-bold text-gray-900" x-text="stats.extra.live_available_stock"></span>
-                        <span class="text-xs font-mono text-gray-500" x-text="'з ' + stats.extra.usable_stock + ' · гр. ' + stats.extra.avg_group_size"></span>
-                    </div>
-                </div>
             </div>
 
             <!-- Детальні картки -->
@@ -310,9 +400,13 @@
                             <span class="text-gray-600">Створення → Видача (мед.)</span>
                             <span class="font-mono font-bold text-gray-900" x-text="stats.extra.median_wait_to_ice_minutes + ' хв'"></span>
                         </div>
-                        <div class="flex items-center justify-between py-1">
+                        <div class="flex items-center justify-between py-1 border-b border-gray-100">
                             <span class="text-gray-600">Факт. вікно сеансу (з перевз.)</span>
                             <span class="font-mono font-bold text-gray-900" x-text="stats.extra.avg_actual_session_minutes + ' хв'"></span>
+                        </div>
+                        <div class="flex items-center justify-between py-1">
+                            <span class="text-gray-600">Повний цикл квитка (сер. / мед.)</span>
+                            <span class="font-mono font-bold text-emerald-700" x-text="stats.extra.avg_ticket_cycle_minutes + ' / ' + stats.extra.median_ticket_cycle_minutes + ' хв'"></span>
                         </div>
                     </div>
                 </div>
@@ -452,7 +546,20 @@
                                     <span x-text="'#' + t.ticket_number"></span>
                                     <span x-show="t.issue_status === 'warning'" title="Позначка: Увага" class="ml-1">🟡</span>
                                     <span x-show="t.issue_status === 'danger'" title="Позначка: Проблема" class="ml-1">🔴</span>
-                                    <span x-show="t.has_telegram" title="Підключено Telegram" class="ml-1">✈️</span>
+                                    <span x-show="t.has_telegram" title="Підключено Telegram" class="inline-flex items-center align-middle ml-1.5">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" class="w-4 h-4 inline-block shrink-0" aria-label="Підключено Telegram">
+                                            <defs>
+                                                <linearGradient :id="'tg-grad-' + t.id" x1="50%" x2="50%" y1="0%" y2="100%">
+                                                    <stop offset="0%" stop-color="#38AEEB"/>
+                                                    <stop offset="100%" stop-color="#279AD1"/>
+                                                </linearGradient>
+                                            </defs>
+                                            <g fill="none" fill-rule="evenodd">
+                                                <circle cx="8" cy="8" r="8" :fill="'url(#tg-grad-' + t.id + ')'"/>
+                                                <path fill="#FFF" d="M3.17 7.836a437.18 437.18 0 0 1 5.236-2.163c2.493-.994 2.84-1.139 3.177-1.144a.666.666 0 0 1 .397.147c.141.12.184.196.196.263.011.067.01.276-.002.395-.135 1.361-.648 4.504-.945 6.03-.126.645-.374.861-.614.882-.521.046-.917-.33-1.422-.648-.79-.497-1.054-.68-1.82-1.165-.887-.56-.522-.755-.017-1.258.132-.131 2.322-2.13 2.355-2.312.028-.16.038-.181-.034-.253-.073-.072-.16-.063-.216-.051-.08.017-1.286.78-3.62 2.29-.358.237-.682.352-.973.346-.32-.007-.937-.174-1.395-.317-.563-.176-1.01-.268-.97-.566.02-.155.242-.314.667-.476z"/>
+                                            </g>
+                                        </svg>
+                                    </span>
                                 </td>
                                 <td class="px-3 py-2.5 font-mono text-gray-600 whitespace-nowrap" x-text="t.created_at"></td>
                                 <td class="px-3 py-2.5">
@@ -483,7 +590,7 @@
                                           }"
                                           class="px-2 py-0.5 inline-flex text-[11px] font-semibold rounded-full" x-text="t.status"></span>
                                     <span x-show="t.is_overdue" class="ml-1 px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold">⏰ Прострочено</span>
-                                    <span x-show="t.is_stopped" class="ml-1 px-1.5 py-0.5 rounded bg-slate-700 text-white text-[10px] font-bold">⏸️ Пауза</span>
+                                    <span x-show="t.is_stopped && !['ПОВЕРНЕНО', 'RETURNED', 'СКАСОВАНО', 'CANCELLED'].includes(t.status)" class="ml-1 px-1.5 py-0.5 rounded bg-slate-700 text-white text-[10px] font-bold">⏸️ Пауза</span>
                                 </td>
                             </tr>
                         </template>
