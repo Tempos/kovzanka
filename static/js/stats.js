@@ -29,7 +29,7 @@ function statsApp() {
                 issue_count: 0,
                 stopped_count: 0,
                 total_stock: 0,
-                total_maintenance: 0
+                total_maintenance: 0,
             },
             series: [],
             category_breakdown: [],
@@ -53,7 +53,7 @@ function statsApp() {
                     calling: 0,
                     served: 0,
                     returned: 0,
-                    cancelled: 0
+                    cancelled: 0,
                 },
                 warning_count: 0,
                 danger_count: 0,
@@ -68,8 +68,8 @@ function statsApp() {
                 maintenance_rate: 0,
                 unmatched_sizes: [],
                 busy_sizes: [],
-                size_analysis: []
-            }
+                size_analysis: [],
+            },
         },
 
         normalizeSizeToken(rawSize) {
@@ -90,7 +90,7 @@ function statsApp() {
             if (!targetToken) return null
 
             for (const [invKey, invVal] of Object.entries(inv)) {
-                if (this.normalizeSizeToken(invKey) === targetToken) { return { key: invKey, data: invVal || {} } }
+                if (this.normalizeSizeToken(invKey) === targetToken) { return {key: invKey, data: invVal || {}} }
             }
             return null
         },
@@ -131,7 +131,7 @@ function statsApp() {
                             missing_count: missingCount,
                             in_use: Number(resolved?.data?.in_use ?? busyMatch?.in_use ?? 0),
                             overdue_pairs: Number(busyMatch?.overdue_pairs ?? 0),
-                            available
+                            available,
                         })
                     }
                 }
@@ -151,7 +151,7 @@ function statsApp() {
                         ...item,
                         waiting_count: waitingCount,
                         missing_count: missingCount,
-                        available
+                        available,
                     }
                 })
                 .filter(Boolean)
@@ -190,7 +190,7 @@ function statsApp() {
         get categoryGradient() { return this.buildConicGradient(this.stats.category_breakdown) },
         get durationGradient() { return this.buildConicGradient(this.stats.duration_breakdown) },
 
-        async fetchStats(selectedPeriod = this.period, { manual = false } = {}) {
+        async fetchStats(selectedPeriod = this.period, {manual = false} = {}) {
             const periodChanged = selectedPeriod !== this.period
             this.period = selectedPeriod
             if (periodChanged) { this.currentPage = 1 }
@@ -200,30 +200,37 @@ function statsApp() {
             try {
                 const [res] = await Promise.all([
                     fetch(`/api/stats?period=${encodeURIComponent(this.period)}`),
-                    typeof this.fetchInventory === "function" ? this.fetchInventory() : Promise.resolve()
+                    typeof this.fetchInventory === "function" ? this.fetchInventory() : Promise.resolve(),
                 ])
                 if (!res.ok) {
                     this.error = `Не вдалося завантажити статистику (${res.status})`
                     return
                 }
                 const data = await res.json()
+                const activeStatuses = new Set(["ЧЕКАЄ", "ВИКЛИКАЄТЬСЯ", "ОБСЛУГОВУЄТЬСЯ", "WAITING", "CALLING", "SERVED"])
+                const normalizedTickets = Array.isArray(data.tickets)
+                    ? data.tickets.map(t => ({
+                        ...t,
+                        is_stopped: Boolean(t.is_stopped) && activeStatuses.has(t.status),
+                    }))
+                    : []
                 this.stats = {
                     ...this.stats,
                     ...data,
-                    tickets: Array.isArray(data.tickets) ? data.tickets : [],
+                    tickets: normalizedTickets,
                     extra: {
                         ...this.stats.extra,
                         ...(data.extra || {}),
                         size_analysis: Array.isArray(data.extra?.size_analysis) ? data.extra.size_analysis : [],
                         status_counts: {
                             ...this.stats.extra.status_counts,
-                            ...((data.extra && data.extra.status_counts) || {})
-                        }
-                    }
+                            ...((data.extra && data.extra.status_counts) || {}),
+                        },
+                    },
                 }
                 if (this.currentPage > this.totalPages) { this.currentPage = this.totalPages }
                 const now = new Date()
-                this.lastUpdatedLabel = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
+                this.lastUpdatedLabel = now.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false})
             } catch (e) {
                 console.error("Помилка завантаження статистики:", e)
                 this.error = "Помилка мережі при завантаженні статистики"
@@ -259,7 +266,7 @@ function statsApp() {
                     value: 0,
                     percent: 100,
                     color: "#e2e8f0",
-                    isEmpty: true
+                    isEmpty: true,
                 }]
             }
 
@@ -282,7 +289,7 @@ function statsApp() {
                         color: s.color || "#3b82f6",
                         dashArray,
                         dashOffset,
-                        isEmpty: false
+                        isEmpty: false,
                     }
                 })
         },
@@ -290,7 +297,10 @@ function statsApp() {
         get categorySlices() { return this.buildPieSlices(this.stats.category_breakdown) },
         get durationSlices() { return this.buildPieSlices(this.stats.duration_breakdown) },
 
-        setTicketFilter(flt) { this.ticketStatusFilter = flt; this.currentPage = 1 },
+        setTicketFilter(flt) {
+            this.ticketStatusFilter = flt;
+            this.currentPage = 1
+        },
         onTicketSearchInput() { this.currentPage = 1 },
         onPageSizeChange() { this.currentPage = 1 },
 
@@ -350,7 +360,7 @@ function statsApp() {
             const total = this.totalPages
             const current = Math.min(Math.max(1, this.currentPage), total)
             if (total <= 7) {
-                return Array.from({ length: total }, (_, i) => i + 1)
+                return Array.from({length: total}, (_, i) => i + 1)
             }
             const pages = [1]
             const left = Math.max(2, current - 1)
@@ -373,6 +383,6 @@ function statsApp() {
             if (typeof this.fetchInventory === "function") { await this.fetchInventory() }
             await this.fetchStats("today")
             this.initWebSocket()
-        }
+        },
     }
 }
