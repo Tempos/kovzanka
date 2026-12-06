@@ -82,6 +82,10 @@ function displayApp() {
         },
 
         toggleDynamicBlocks() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY)
+                if (saved !== null) this.dynamicBlocks = saved === "true"
+            } catch (e) {}
             this.dynamicBlocks = !this.dynamicBlocks
             try {
                 localStorage.setItem(STORAGE_KEY, String(this.dynamicBlocks))
@@ -92,9 +96,10 @@ function displayApp() {
         syncFloatingQr() {
             requestAnimationFrame(() => {
                 if (!this.dynamicBlocks) {
-                    if (this._prevFloatingQrNeeded !== false) {
-                        this.showQr = false
-                        this._prevFloatingQrNeeded = false
+                    const needsFloatingQr = !this.hasEmbeddedQr
+                    if (needsFloatingQr !== this._prevFloatingQrNeeded) {
+                        this.showQr = needsFloatingQr
+                        this._prevFloatingQrNeeded = needsFloatingQr
                     }
                     return
                 }
@@ -146,6 +151,12 @@ function displayApp() {
 
         // --- LIFECYCLE ---
         init() {
+            window.addEventListener("storage", (event) => {
+                if (event.key !== STORAGE_KEY || event.newValue === null) return
+                this.dynamicBlocks = event.newValue === "true"
+                this.syncFloatingQr()
+            })
+
             const origFetchQueue = this.fetchQueue.bind(this)
             this.fetchQueue = async () => {
                 await origFetchQueue()

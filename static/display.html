@@ -36,7 +36,7 @@
             <span class="ak-phone-only text-xs font-black uppercase tracking-wider text-blue-400 text-center truncate">Електронна черга</span>
 
             <!-- Hide Calling Button -->
-            <button @click="hideCalling = !hideCalling" :class="hideCalling ? 'bg-green-500/20 border-green-400/60 text-green-300' : 'bg-transparent text-gray-300 hover:text-white border-gray-700/60'"
+            <button @click="hideCalling = !hideCalling; syncFloatingQr()" :class="hideCalling ? 'bg-green-500/20 border-green-400/60 text-green-300' : 'bg-transparent text-gray-300 hover:text-white border-gray-700/60'"
                     class="hover:bg-white/10 px-2 py-1 rounded-lg border text-xs font-mono transition flex items-center justify-center" :title="hideCalling ? 'Показати блок Запрошуються' : 'Сховати блок Запрошуються'">
                 <span>📣</span>
             </button>
