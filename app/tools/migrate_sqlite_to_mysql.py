@@ -44,17 +44,13 @@ def migrate_data(sqlite_path: Path = DEFAULT_SQLITE_PATH) -> None:
     try:
         # 1. skate_inventory
         if _table_exists(sqlite_cursor, "skate_inventory"):
-            sqlite_cursor.execute(
-                "SELECT size, total_stock, maintenance_count, is_deleted FROM skate_inventory"
-            )
+            sqlite_cursor.execute("SELECT size, total_stock, maintenance_count, is_deleted FROM skate_inventory")
             inventory_rows = sqlite_cursor.fetchall()
             for row in inventory_rows:
                 mysql_cursor.execute(
                     """
-                    INSERT IGNORE INTO skate_inventory
-                        (size, total_stock, maintenance_count, is_deleted)
-                    VALUES (%s, %s, %s, %s)
-                    """,
+                    INSERT IGNORE INTO skate_inventory (size, total_stock, maintenance_count, is_deleted)
+                    VALUES (%s, %s, %s, %s)""",
                     row,
                 )
             print(f"Оброблено записів skate_inventory: {len(inventory_rows)}")
@@ -69,6 +65,7 @@ def migrate_data(sqlite_path: Path = DEFAULT_SQLITE_PATH) -> None:
             cols = _get_columns(sqlite_cursor, queue_table)
             issue_status_expr = "issue_status" if "issue_status" in cols else "NULL"
             issue_note_expr = "issue_note" if "issue_note" in cols else "NULL"
+            returned_at_expr = "returned_at" if "returned_at" in cols else "NULL"
 
             sqlite_cursor.execute(
                 f"""
@@ -77,7 +74,8 @@ def migrate_data(sqlite_path: Path = DEFAULT_SQLITE_PATH) -> None:
                     duration_minutes, status, comment,
                     {issue_status_expr}, {issue_note_expr},
                     telegram_chat_id, tracking_token,
-                    session_start, session_end, created_at, called_at, overtime_stopped_at
+                    session_start, session_end, created_at, called_at, overtime_stopped_at,
+                    {returned_at_expr}
                 FROM {queue_table}
                 """
             )
@@ -90,8 +88,9 @@ def migrate_data(sqlite_path: Path = DEFAULT_SQLITE_PATH) -> None:
                          duration_minutes, status, comment,
                          issue_status, issue_note,
                          telegram_chat_id, tracking_token,
-                         session_start, session_end, created_at, called_at, overtime_stopped_at)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                         session_start, session_end, created_at, called_at, overtime_stopped_at,
+                         returned_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """,
                     row,
                 )
@@ -100,7 +99,9 @@ def migrate_data(sqlite_path: Path = DEFAULT_SQLITE_PATH) -> None:
         # 3. users (підтримка старих баз з password_hash та актуальних з password)
         if _table_exists(sqlite_cursor, "users"):
             user_cols = _get_columns(sqlite_cursor, "users")
-            pwd_col = "password" if "password" in user_cols else ("password_hash" if "password_hash" in user_cols else None)
+            pwd_col = (
+                "password" if "password" in user_cols else ("password_hash" if "password_hash" in user_cols else None)
+            )
             if pwd_col:
                 sqlite_cursor.execute(f"SELECT id, username, {pwd_col}, role FROM users")
                 user_rows = sqlite_cursor.fetchall()

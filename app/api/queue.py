@@ -169,6 +169,7 @@ async def cancel_ticket_with_reason(item_id: int, payload: CancelTicketRequest, 
         raise HTTPException(status_code=422, detail="Вкажіть причину скасування (мінімум 3 символи)")
 
     item.status = QueueStatus.CANCELLED
+    item.returned_at = None
 
     # Очищаємо попередні мітки [СКАСОВАНО], щоб залишалася лише актуальна причина та оригінальний коментар
     base_comment = item.comment or ""
@@ -275,7 +276,7 @@ async def revert_ticket_status(item_id: int, db: Session = Depends(get_db)):
     return ticket
 
 
-@router.patch("/queue/{item_id}/status", response_model=QueueItemResponse)
+@router.patch("/queue/{item_id}/status", response_model=QueueItemResponse, dependencies=[Depends(verify_kasa2)])
 async def update_status(item_id: int, status: QueueStatus, db: DBSession):
     if not (item := db.get(QueueItem, item_id)):
         raise HTTPException(status_code=404, detail="Запис не знайдено")
