@@ -6,6 +6,9 @@ function statsApp() {
 
         // --- STATE ---
         period: "today",
+        specificDate: "", // "YYYY-MM-DD"
+        dateFrom: "",     // "YYYY-MM-DD"
+        dateTo: "",       // "YYYY-MM-DD"
         metricMode: "guests", // "guests" | "tickets"
         showAllSizeAnalysis: false,
         loading: false,
@@ -89,6 +92,92 @@ function statsApp() {
             this.initWebSocket()
         },
 
+        // --- DATE & PERIOD FILTERS ---
+        get hasCustomDateFilter() {
+            return Boolean(this.specificDate || this.dateFrom || this.dateTo)
+        },
+        get hasRangeDateFilter() {return Boolean(this.dateFrom || this.dateTo)},
+        get effectiveDateRange() {
+            if (this.specificDate) {
+                return {from: this.specificDate, to: this.specificDate}
+            }
+            return {
+                from: this.dateFrom || "",
+                to: this.dateTo || "",
+            }
+        },
+        get isHourlyChart() {
+            if (!this.hasCustomDateFilter) {return this.period === "today"}
+            return Boolean(this.specificDate)
+        },
+
+        selectPresetPeriod(preset) {
+            this.specificDate = ""
+            this.dateFrom = ""
+            this.dateTo = ""
+            void this.fetchStats(preset, {manual: true})
+        },
+
+        onSpecificDateChange() {
+            if (this.specificDate) {
+                this.dateFrom = ""
+                this.dateTo = ""
+            }
+            this.currentPage = 1
+            this.sizeAnalysisPage = 1
+            void this.fetchStats(this.hasCustomDateFilter ? "all" : this.period, {manual: true})
+        },
+
+        onDateRangeChange() {
+            if (this.dateFrom && this.dateTo && this.dateFrom > this.dateTo) {
+                const tmp = this.dateFrom
+                this.dateFrom = this.dateTo
+                this.dateTo = tmp
+            }
+            if (this.dateFrom || this.dateTo) {
+                this.specificDate = ""
+            }
+            this.currentPage = 1
+            this.sizeAnalysisPage = 1
+            void this.fetchStats(this.hasCustomDateFilter ? "all" : this.period, {manual: true})
+        },
+
+        clearSpecificDate() {
+            this.specificDate = ""
+            this.currentPage = 1
+            this.sizeAnalysisPage = 1
+            void this.fetchStats(this.hasCustomDateFilter ? "all" : this.period, {manual: true})
+        },
+
+        clearDateRange() {
+            this.dateFrom = ""
+            this.dateTo = ""
+            this.currentPage = 1
+            this.sizeAnalysisPage = 1
+            void this.fetchStats(this.hasCustomDateFilter ? "all" : this.period, {manual: true})
+        },
+
+        clearDateFilter() {
+            this.specificDate = ""
+            this.dateFrom = ""
+            this.dateTo = ""
+            this.currentPage = 1
+            void this.fetchStats("today", {manual: true})
+        },
+
+        parseTicketIsoDate(createdAtStr) {
+            if (!createdAtStr) return null
+            if (/^\d{4}-\d{2}-\d{2}/.test(createdAtStr)) {
+                return createdAtStr.slice(0, 10)
+            }
+            const match = String(createdAtStr).match(/^(\d{2})\.(\d{2})/)
+            if (!match) return null
+            const day = match[1]
+            const month = match[2]
+            const year = new Date().getFullYear()
+            return `${year}-${month}-${day}`
+        },
+
         // --- DATA FETCHING ---
         async fetchStats(selectedPeriod = this.period, {manual = false} = {}) {
             const periodChanged = selectedPeriod !== this.period
@@ -101,8 +190,13 @@ function statsApp() {
             this.error = ""
             const startedAt = Date.now()
             try {
+                const range = this.effectiveDateRange
+                const params = new URLSearchParams({period: this.hasCustomDateFilter ? "all" : this.period})
+                if (range.from) params.set("date_from", range.from)
+                if (range.to) params.set("date_to", range.to)
+
                 const [res] = await Promise.all([
-                    fetch(`/api/stats?period=${encodeURIComponent(this.period)}`),
+                    fetch(`/api/stats?${params.toString()}`),
                     typeof this.fetchInventory === "function" ? this.fetchInventory() : Promise.resolve(),
                 ])
                 if (!res.ok) {
@@ -351,6 +445,16 @@ function statsApp() {
                 list = list.filter(t => t.status === "СКАСОВАНО" || t.status === "CANCELLED")
             } else if (this.ticketStatusFilter === "issues") {
                 list = list.filter(t => Boolean(t.issue_status))
+            }
+
+            const range = this.effectiveDateRange
+            if (range.from || range.to) {
+                list = list.filter(t => {
+                    const isoDate = t.created_iso || this.parseTicketIsoDate(t.created_at)
+                    if (!isoDate) return false
+                    if (range.from && isoDate < range.from) return false
+                    return !(range.to && isoDate > range.to);
+                })
             }
 
             const q = (this.ticketSearch || "").trim().toLowerCase()
