@@ -25,6 +25,69 @@ body.ak-kasa2 .status-calling { background-color: rgb(16 185 129 / .22) !importa
 body.ak-kasa2 .ak-issue-note { background-color: #4c1324 !important; border-color: #fb7185 !important; color: #ffe4e6 !important; }
 
 /* ==========================================================================
+   Статистика: мобільний портрет (<640px) — компактні числа у KPI-картках
+   ========================================================================== */
+@media (max-width: 639px) {
+    body.ak-stats .grid.grid-cols-2 > div:nth-child(5) .text-xl {
+        font-size: 0.875rem !important; /* 14px; try 0.8125rem (13px) if still tight */
+        line-height: 1.15rem !important;
+        letter-spacing: -0.03em;
+    }
+}
+
+/* ==========================================================================
+   Наявність ковзанів: мобільний портрет (<640px)
+   ========================================================================== */
+@media (max-width: 639px) {
+    html,
+    body.ak-inventory {max-width: 100vw !important;overflow-x: clip !important;}
+    body.ak-inventory {padding: 0.5rem !important;}
+    body.ak-inventory h1 {font-size: 1.25rem !important;line-height: 1.5rem !important;}
+    body.ak-inventory .mb-6 {margin-bottom: 0.75rem !important;}
+
+    /* Компактніша форма додавання на вузькому екрані */
+    body.ak-inventory input[type="text"],
+    body.ak-inventory input[type="number"],
+    body.ak-inventory select {max-width: 100% !important;box-sizing: border-box !important;}
+
+    /* Компактна таблиця на портреті */
+    body.ak-inventory table {font-size: 0.72rem !important;}
+    body.ak-inventory table th,
+    body.ak-inventory table td {padding: 0.35rem 0.28rem !important;}
+    body.ak-inventory table td:first-child span.text-xs {display: block;margin-left: 0 !important;font-size: 0.62rem;line-height: 0.8rem;}
+    body.ak-inventory table td button {padding: 0.15rem 0.35rem !important;}
+    body.ak-inventory table td span.w-6 {width: 1.25rem !important;}
+
+    body.ak-inventory .bg-white.shadow.rounded-lg {overflow-x: auto !important;-webkit-overflow-scrolling: touch;}
+}
+
+@media (max-width: 767px) {
+    body.ak-inventory .bg-white.shadow.rounded-lg {overflow-x: auto !important;-webkit-overflow-scrolling: touch;}
+}
+
+/* ==========================================================================
+   Наявність ковзанів: ландшафт на телефоні (короткий екран по висоті)
+   ========================================================================== */
+@media (orientation: landscape) and (max-height: 520px) {
+    body.ak-inventory {padding: 0.4rem 0.65rem !important;}
+    body.ak-inventory .mb-6 {margin-bottom: 0.5rem !important;}
+    body.ak-inventory h1 {font-size: 1.1rem !important;line-height: 1.35rem !important;}
+    body.ak-inventory table th,
+    body.ak-inventory table td {padding-top: 0.28rem !important;padding-bottom: 0.28rem !important;}
+}
+
+/* ==========================================================================
+   Наявність ковзанів: липкий заголовок таблиці
+   ========================================================================== */
+body.ak-inventory table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 15;
+    background-color: #052e3f;
+    box-shadow: inset 0 -1px 0 rgba(170, 222, 229, 0.16);
+}
+
+/* ==========================================================================
    Табло черги — базові стилі
    ========================================================================== */
 ::-webkit-scrollbar { width: 6px; height: 6px; }

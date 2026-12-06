@@ -1,9 +1,10 @@
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from statistics import median
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.inventory import _resolve_size_key, calculate_live_inventory
@@ -50,6 +51,18 @@ def _as_utc(dt: datetime | None) -> datetime | None:
 def _as_kyiv(dt: datetime | None) -> datetime | None:
     utc_dt = _as_utc(dt)
     return utc_dt.astimezone(KYIV_TZ) if utc_dt else None
+
+
+def _parse_iso_date(raw: str | None, field_name: str) -> date | None:
+    if not raw:
+        return None
+    try:
+        return date.fromisoformat(raw.strip())
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Невірний формат {field_name} (очікується YYYY-MM-DD)",
+        ) from exc
 
 
 def _period_start(period: PeriodKey, now_kyiv: datetime) -> datetime | None:
@@ -139,6 +152,7 @@ def _serialize_ticket_row(item: QueueItem, now_utc: datetime) -> dict:
         "status": status_val,
         "duration_minutes": item.duration_minutes or 60,
         "created_at": created_kyiv.strftime("%d.%m %H:%M") if created_kyiv else "—",
+        "created_iso": created_kyiv.date().isoformat() if created_kyiv else None,
         "session_end": end_kyiv.strftime("%H:%M") if end_kyiv else "—",
         "wait_minutes": _wait_to_ice_minutes(item),
         "cycle_minutes": _ticket_cycle_minutes(item),
@@ -314,16 +328,41 @@ def _build_size_analysis(
     return rows
 
 
-def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
+def build_statistics(
+    db: Session,
+    period: PeriodKey = "today",
+    date_from: str | None = None,
+    date_to: str | None = None,
+) -> dict:
     now_utc = datetime.now(timezone.utc)
     now_kyiv = now_utc.astimezone(KYIV_TZ)
-    start_dt = _period_start(period, now_kyiv)
 
+    d_from = _parse_iso_date(date_from, "date_from")
+    d_to = _parse_iso_date(date_to, "date_to")
+    if d_from and d_to and d_from > d_to:
+        d_from, d_to = d_to, d_from
+
+    has_custom_dates = bool(d_from or d_to)
     all_items = db.query(QueueItem).all()
-    if start_dt is not None:
-        items = [item for item in all_items if (_as_kyiv(item.created_at) or now_kyiv) >= start_dt]
+
+    if has_custom_dates:
+        items = []
+        for item in all_items:
+            kyiv_dt = _as_kyiv(item.created_at)
+            if kyiv_dt is None:
+                continue
+            item_date = kyiv_dt.date()
+            if d_from and item_date < d_from:
+                continue
+            if d_to and item_date > d_to:
+                continue
+            items.append(item)
     else:
-        items = all_items
+        start_dt = _period_start(period, now_kyiv)
+        if start_dt is not None:
+            items = [item for item in all_items if (_as_kyiv(item.created_at) or now_kyiv) >= start_dt]
+        else:
+            items = all_items
 
     total_tickets = len(items)
     total_guests = sum(item.people_count or len(item.shoe_sizes or []) for item in items)
@@ -348,8 +387,12 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
     total_stock = sum(row.total_stock or 0 for row in inventory_rows)
     total_maintenance = sum(row.maintenance_count or 0 for row in inventory_rows)
 
+    is_single_day = (period == "today" and not has_custom_dates) or (
+        d_from is not None and d_to is not None and d_from == d_to
+    )
+
     series = []
-    if period == "today":
+    if is_single_day:
         by_hour: dict[str, dict[str, int]] = {f"{h:02d}:00": {"tickets": 0, "guests": 0} for h in range(8, 23)}
         for item in items:
             kyiv_dt = _as_kyiv(item.created_at)
@@ -538,9 +581,7 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
     unmatched_sizes.sort()
     busy_sizes.sort(key=lambda x: (-x["overdue_pairs"], -x["in_use"], x["size"]))
 
-    size_analysis = _build_size_analysis(
-        items, all_active_items, inventory_rows, live_inventory, overdue_pairs_by_key
-    )
+    size_analysis = _build_size_analysis(items, all_active_items, inventory_rows, live_inventory, overdue_pairs_by_key)
 
     tickets_list = [
         _serialize_ticket_row(item, now_utc) for item in sorted(items, key=lambda x: x.ticket_number, reverse=True)

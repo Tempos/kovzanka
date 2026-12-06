@@ -160,6 +160,8 @@ def stats_page(
 @router.get("/api/stats", tags=["API Endpoints"])
 def get_stats_api(
     period: PeriodKey = Query("today"),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
     admin_session: Optional[str] = Cookie(None),
     kasa1_session: Optional[str] = Cookie(None),
     kasa2_session: Optional[str] = Cookie(None),
@@ -167,7 +169,7 @@ def get_stats_api(
 ):
     if not has_any_role({"admin", "kasa1", "kasa2"}, admin_session, kasa1_session, kasa2_session):
         raise HTTPException(status_code=403, detail="Доступ заборонено")
-    return build_statistics(db, period=period)
+    return build_statistics(db, period=period, date_from=date_from, date_to=date_to)
 
 
 @router.get("/status")
