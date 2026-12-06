@@ -34,6 +34,15 @@ function displayApp() {
             return !(this.autoHideEmpty && this.servedItems.length === 0)
         },
 
+        get topIsFull() {
+            const isFhd = window.innerWidth >= 1536 && window.innerHeight >= 750
+            const callingCols = isFhd ? 4 : 5
+            const waitingCols = isFhd ? 8 : 10
+            const callingRows = this.showCalling ? Math.ceil(this.callingItems.length / callingCols) : 0
+            const waitingRows = this.showWaiting ? Math.ceil(this.waitingItems.length / waitingCols) : 0
+            return Math.max(callingRows, waitingRows) >= 4
+        },
+
         // --- FULLSCREEN MODE ---
         syncFullscreenClass() {
             const isBrowserF11 =

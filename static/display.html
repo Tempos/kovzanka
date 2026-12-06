@@ -70,6 +70,7 @@
         </div>
 
         <div class="display-container" :class="{
+                 'ak-top-full': topIsFull,
                  'ak-no-top': !showCalling && !showWaiting,
                  'ak-no-bottom': !showOnIce,
                  'ak-only-calling': showCalling && !showWaiting && !showOnIce,

@@ -223,19 +223,15 @@ body.fullscreen-mode .bottom-section-wrapper { flex: 1 !important; }
         --fs-bottom-rows: var(--dt-fs-bottom-rows);
     }
 
-    body.ak-display.fullscreen-mode {
-        --bottom-rows: var(--dt-fs-bottom-rows);
-    }
-
+    body.ak-display.fullscreen-mode {--bottom-rows: var(--dt-fs-bottom-rows);}
     body.ak-display .display-container,
     body.ak-display .top-sections-wrapper { gap: var(--dt-section-gap) !important; }
-
     body.ak-display .top-sections-wrapper > div[x-show="showCalling"] .ak-tiles {display: grid !important;grid-template-columns: repeat(var(--dt-calling-cols), minmax(0, 1fr)) !important;gap: var(--dt-tile-gap) !important;}
     body.ak-display .top-sections-wrapper > div[x-show="showWaiting"] .ak-tiles {display: grid !important;grid-template-columns: repeat(var(--dt-waiting-cols), minmax(0, 1fr)) !important;gap: var(--dt-tile-gap) !important;}
     body.ak-display .bottom-section-wrapper .ak-tiles {display: grid !important;grid-template-columns: repeat(var(--dt-ice-cols), minmax(0, 1fr)) !important;gap: var(--dt-tile-gap) !important;}
     body.ak-display .display-container {flex: 0 1 auto !important;max-height: 100% !important;min-height: 0 !important;}
     body.ak-display .top-sections-wrapper {flex: 0 1 auto !important;height: auto !important;max-height: calc(var(--top-rows) * var(--tile-row-step) + var(--block-chrome-y)) !important;min-height: 0 !important;}
-    body.ak-display .bottom-section-wrapper {flex: 0 1 auto !important;height: auto !important;max-height: calc(var(--bottom-rows) * var(--tile-row-step) + var(--block-chrome-y)) !important;min-height: 0 !important;}
+    body.ak-display .bottom-section-wrapper {flex: 1 1 auto !important;height: auto !important;max-height: calc(var(--bottom-rows) * var(--tile-row-step) + var(--block-chrome-y)) !important;min-height: 0 !important;}
     body.ak-display .top-sections-wrapper > div,
     body.ak-display .bottom-section-wrapper > div {height: auto !important;min-height: 0 !important;}
     body.ak-display .ak-tiles {flex: 0 1 auto !important;min-height: 0 !important;overflow-y: auto !important;grid-auto-rows: max-content !important;}
@@ -284,7 +280,7 @@ body.fullscreen-mode .bottom-section-wrapper { flex: 1 !important; }
 
         /* --- Рядки: звичайний режим --- */
         --fhd-top-rows: 4;              /* рядків верхніх блоків */
-        --fhd-bottom-rows: 1;           /* рядків блоку «На льоду» (звичайний режим) */
+        --fhd-bottom-rows: 2;           /* рядків блоку «На льоду» (розширюється до 2, коли верх не повний) */
 
         /* --- Рядки: повний екран (кнопка FS або F11) --- */
         --fhd-fs-top-rows: 5;           /* рядків верхніх блоків у повному екрані */
@@ -308,6 +304,12 @@ body.fullscreen-mode .bottom-section-wrapper { flex: 1 !important; }
     }
 
     html:not(.ak-device-phone) body.ak-display.fullscreen-mode {--bottom-rows: var(--fhd-fs-bottom-rows);}
+
+    /* Пріоритет верху: якщо верхні блоки займають 4 рядки — низ не забирає зайву висоту */
+    html:not(.ak-device-phone) body.ak-display:not(.fullscreen-mode) .display-container.ak-top-full {--bottom-rows: 1;}
+    html:not(.ak-device-phone) body.ak-display:not(.fullscreen-mode) .display-container.ak-top-full .top-sections-wrapper {flex: 0 0 auto !important;}
+    html:not(.ak-device-phone) body.ak-display:not(.fullscreen-mode) .display-container.ak-top-full .bottom-section-wrapper {flex: 0 1 auto !important;}
+
     html:not(.ak-device-phone) body.ak-display .display-container,
     html:not(.ak-device-phone) body.ak-display .top-sections-wrapper {gap: var(--fhd-section-gap) !important;}
     html:not(.ak-device-phone) body.ak-display .top-sections-wrapper > div,
