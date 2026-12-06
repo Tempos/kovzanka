@@ -3,6 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="/static/brand/logo-small-white.png" type="image/png">
+    <link rel="shortcut icon" href="/static/brand/logo-small-white.png" type="image/png">
     <title>Статистика — Акула Мама</title>
     <script defer src="/static/js/alpine.js"></script>
     <script src="/static/js/tailwind.js"></script>
@@ -79,38 +81,26 @@
                 </div>
             </div>
 
-<!--            <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-3.5 border-t-4 border-t-amber-500">-->
-<!--                <div class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider truncate">Активні / Затримка</div>-->
-<!--                <div class="mt-2 flex items-baseline justify-between gap-1.5">-->
-<!--                    <div class="text-xl font-bold font-mono whitespace-nowrap" :title="'Активні: ' + stats.kpis.active_count + ' · Прострочені: ' + stats.extra.overdue_count + ' (' + stats.extra.overdue_guests + ' гост.) · На паузі: ' + stats.kpis.stopped_count">-->
-<!--                        <span class="text-gray-900" x-text="stats.kpis.active_count"></span>-->
-<!--                        <span class="text-gray-400">/</span>-->
-<!--                        <span :class="stats.extra.overdue_count > 0 ? 'text-red-600' : 'text-gray-900'" x-text="stats.extra.overdue_count"></span>-->
-<!--                    </div>-->
-<!--                    <span x-show="stats.kpis.active_count >= 0" class="text-xs font-mono text-amber-700 whitespace-nowrap" :title="'Зупинено таймерів: ' + stats.kpis.stopped_count" x-text="'⏸ ' + stats.kpis.stopped_count"></span>-->
-<!--                </div>-->
-<!--            </div>-->
-
             <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-3.5 border-t-4 border-t-amber-500"
-     :title="'Активні: ' + stats.kpis.active_count + ' · Прострочені: ' + stats.extra.overdue_count + ' (' + stats.extra.overdue_guests + ' гост.) · Сер. затримка: ' + stats.extra.avg_overdue_minutes + ' хв · На паузі: ' + stats.kpis.stopped_count">
-    <div class="flex items-center justify-between gap-1">
-        <div class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider truncate">Активні / Затримка</div>
-        <span x-show="stats.extra.avg_overdue_minutes > 0"
-              class="text-[11px] font-mono font-semibold text-red-600 whitespace-nowrap"
-              x-text="'~' + stats.extra.avg_overdue_minutes + ' хв'"></span>
-    </div>
-    <div class="mt-2 flex items-baseline justify-between gap-1.5">
-        <div class="text-xl font-bold font-mono whitespace-nowrap">
-            <span class="text-gray-900" x-text="stats.kpis.active_count"></span>
-            <span class="text-gray-400">/</span>
-            <span :class="stats.extra.overdue_count > 0 ? 'text-red-600' : 'text-gray-900'" x-text="stats.extra.overdue_count"></span>
-        </div>
-        <span x-show="stats.kpis.active_count >= 0"
-              class="text-xs font-mono text-amber-700 whitespace-nowrap"
-              :title="'Зупинено таймерів: ' + stats.kpis.stopped_count"
-              x-text="'⏸ ' + stats.kpis.stopped_count"></span>
-    </div>
-</div>
+                 :title="'Активні: ' + stats.kpis.active_count + ' · Прострочені: ' + stats.extra.overdue_count + ' (' + stats.extra.overdue_guests + ' гост.) · Сер. затримка: ' + stats.extra.avg_overdue_minutes + ' хв · На паузі: ' + stats.kpis.stopped_count">
+                <div class="flex items-center justify-between gap-1">
+                    <div class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider truncate">Активні / Затримка</div>
+                    <span x-show="stats.extra.avg_overdue_minutes > 0"
+                          class="text-[11px] font-mono font-semibold text-red-600 whitespace-nowrap"
+                          x-text="'~' + stats.extra.avg_overdue_minutes + ' хв'"></span>
+                </div>
+                <div class="mt-2 flex items-baseline justify-between gap-1.5">
+                    <div class="text-xl font-bold font-mono whitespace-nowrap">
+                        <span class="text-gray-900" x-text="stats.kpis.active_count"></span>
+                        <span class="text-gray-400">/</span>
+                        <span :class="stats.extra.overdue_count > 0 ? 'text-red-600' : 'text-gray-900'" x-text="stats.extra.overdue_count"></span>
+                    </div>
+                    <span x-show="stats.kpis.active_count >= 0"
+                          class="text-xs font-mono text-amber-700 whitespace-nowrap"
+                          :title="'Зупинено таймерів: ' + stats.kpis.stopped_count"
+                          x-text="'⏸ ' + stats.kpis.stopped_count"></span>
+                </div>
+            </div>
 
             <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-3.5 border-t-4 border-t-rose-500">
                 <div class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider truncate">З позначками</div>
