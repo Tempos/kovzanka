@@ -409,12 +409,15 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
     call_to_ice_mins: list[float] = []
     actual_session_mins: list[float] = []
     ticket_cycle_mins: list[float] = []
+    overdue_mins: list[float] = []
 
     for item in items:
         created_utc = _as_utc(item.created_at)
         called_utc = _as_utc(item.called_at)
         start_utc = _as_utc(item.session_start)
         end_utc = _as_utc(item.session_end)
+        returned_utc = _as_utc(getattr(item, "returned_at", None))
+        stopped_utc = _as_utc(getattr(item, "overtime_stopped_at", None))
 
         wait_min = _wait_to_ice_minutes(item)
         if wait_min is not None:
@@ -430,6 +433,11 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
         if cycle_min is not None:
             ticket_cycle_mins.append(cycle_min)
 
+        if end_utc is not None:
+            ref_utc = stopped_utc or returned_utc or (now_utc if item.status == QueueStatus.SERVED else None)
+            if ref_utc is not None and ref_utc > end_utc:
+                overdue_mins.append((ref_utc - end_utc).total_seconds() / 60.0)
+
     avg_wait_to_ice = round(sum(wait_to_ice_mins) / len(wait_to_ice_mins), 1) if wait_to_ice_mins else 0.0
     median_wait_to_ice = round(float(median(wait_to_ice_mins)), 1) if wait_to_ice_mins else 0.0
     avg_wait_to_call = round(sum(wait_to_call_mins) / len(wait_to_call_mins), 1) if wait_to_call_mins else 0.0
@@ -437,6 +445,7 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
     avg_actual_session = round(sum(actual_session_mins) / len(actual_session_mins), 1) if actual_session_mins else 0.0
     avg_ticket_cycle = round(sum(ticket_cycle_mins) / len(ticket_cycle_mins), 1) if ticket_cycle_mins else 0.0
     median_ticket_cycle = round(float(median(ticket_cycle_mins)), 1) if ticket_cycle_mins else 0.0
+    avg_overdue = round(sum(overdue_mins) / len(overdue_mins), 1) if overdue_mins else 0.0
 
     status_counts = {
         "waiting": sum(item.status == QueueStatus.WAITING for item in items),
@@ -539,6 +548,7 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
             "avg_wait_to_call_minutes": avg_wait_to_call,
             "avg_call_to_ice_minutes": avg_call_to_ice,
             "avg_actual_session_minutes": avg_actual_session,
+            "avg_overdue_minutes": avg_overdue,
             "avg_ticket_cycle_minutes": avg_ticket_cycle,
             "median_ticket_cycle_minutes": median_ticket_cycle,
             "ticket_cycle_sample_count": len(ticket_cycle_mins),
