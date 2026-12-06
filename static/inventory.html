@@ -11,6 +11,7 @@
     <script src="/static/js/shared.js"></script>
     <script src="/static/js/inventory.js"></script>
     <link rel="stylesheet" href="/static/css/akulamama.css">
+    <link rel="stylesheet" href="/static/css/tempos.css">
     <script defer src="/static/js/akulamama.js"></script>
 </head>
 <body class="ak-site ak-inventory bg-gray-100 p-6">
@@ -18,8 +19,8 @@
     <a href="/" class="ak-logo" aria-label="Акула Мама — головна"><img src="/static/brand/logo.png" alt="Акула Мама"><span>Ковзанка</span></a>
     {% include "templates/nav.html" %}
 </header>
-<main class="ak-page">
-    <div class="max-w-4xl mx-auto" x-data="inventory({ isAdmin: {{ 'true' if is_admin else 'false' }} })" x-init="init()">
+<main class="ak-page min-w-0 max-w-full">
+    <div class="max-w-4xl mx-auto min-w-0" x-data="inventory({ isAdmin: {{ 'true' if is_admin else 'false' }} })" x-init="init()">
         <div class="flex justify-between items-center mb-6">
             <h1 class="text-2xl font-bold text-gray-800" x-text="isAdmin ? 'Керування залишками ковзанів' : 'Наявність ковзанів'"></h1>
             <div class="flex items-center space-x-4">
@@ -31,29 +32,40 @@
         </div>
 
         <!-- Add New Size Form (Admin Only) -->
-        <div class="flex flex-col sm:flex-row gap-3 items-center mb-6" x-show="isAdmin" style="display: none;">
-            <!-- Поле приймає лише числа або діапазон через дефіс -->
-            <input type="text" x-model="newSize" placeholder="Розмір (напр. 38 або діапазон 20-25)" class="px-3 py-2 border rounded text-sm flex-1">
+        <div class="flex flex-col lg:flex-row gap-2.5 lg:gap-3 items-stretch lg:items-center mb-4 sm:mb-6 min-w-0" x-show="isAdmin" style="display: none;">
+            <!-- Розмір + Діапазон разом -->
+            <div class="flex items-center gap-2 flex-1 min-w-0">
+                <input type="text" x-model="newSize" placeholder="Розмір (напр. 38 або діапазон 20-25)"
+                       class="px-3 py-2 border rounded text-sm flex-1 min-w-0">
+                <label class="inline-flex items-center text-xs text-gray-700 cursor-pointer select-none whitespace-nowrap shrink-0"
+                       title="Якщо увімкнено, діапазон на кшталт 20-25 створить окремі розміри для кожного числа">
+                    <input type="checkbox" x-model="expandRange"
+                           class="rounded border-gray-300 text-blue-600 shadow-sm focus:ring-blue-500 mr-1.5">Діапазон
+                </label>
+            </div>
 
-            <!-- Чекбокс для масштабування/розгортання діапазону -->
-            <label class="inline-flex items-center text-xs text-gray-700 cursor-pointer select-none" title="Якщо увімкнено, діапазон на кшталт 20-25 створить окремі розміри для кожного числа">
-                <input type="checkbox" x-model="expandRange" class="rounded border-gray-300 text-blue-600 shadow-sm focus:ring-blue-500 mr-1.5">Діапазон
-            </label>
+            <!-- Категорія + гнучка/коротша кількість + кнопка -->
+            <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 min-w-0">
+                <select x-model="newCategory" class="px-3 py-2 border rounded text-sm bg-white text-gray-700 shrink-0">
+                    <option value="figure">⛸️ Фігурні</option>
+                    <option value="hockey">🏒 Хокейні</option>
+                </select>
 
-            <!-- Category Selector -->
-            <select x-model="newCategory" class="px-3 py-2 border rounded text-sm bg-white text-gray-700">
-                <option value="figure">⛸️ Фігурні</option>
-                <option value="hockey">🏒 Хокейні</option>
-            </select>
+                <input type="number" x-model.number="newTotal" placeholder="К-сть" min="1"
+                       aria-label="Всього штук"
+                       class="px-2.5 py-2 border rounded text-sm flex-1 sm:flex-initial w-20 sm:w-24 min-w-16">
 
-            <input type="number" x-model.number="newTotal" placeholder="Всього штук" min="1" class="px-3 py-2 border rounded text-sm w-full sm:w-28">
-            <button @click="addSize()" class="bg-green-600 hover:bg-green-700 text-white px-5 py-2 rounded text-sm font-bold transition">Додати в базу</button>
+                <button @click="addSize()" class="bg-green-600 hover:bg-green-700 text-white px-3.5 sm:px-5 py-2 rounded text-sm font-bold transition whitespace-nowrap shrink-0">
+                    <span class="sm:hidden">Додати</span>
+                    <span class="hidden sm:inline">Додати в базу</span>
+                </button>
+            </div>
         </div>
 
         <!-- Inventory Table Component -->
-        <div class="bg-white shadow rounded-lg p-2 sm:p-4">
+        <div class="bg-white shadow rounded-lg p-2 sm:p-4 overflow-x-clip max-w-full">
             <table class="w-full divide-y divide-gray-200 text-left text-xs sm:text-sm">
-                <thead class="sticky top-0 z-10 bg-gray-50 shadow-sm">
+                <thead class="bg-gray-50 shadow-sm">
                 <tr class="bg-gray-50 text-gray-600 uppercase text-[10px] sm:text-xs font-medium tracking-wider select-none">
                     <th @click="sortBy('size')" class="py-2 px-2 sm:py-3 sm:px-4 cursor-pointer hover:bg-gray-100">
                         Розмір <span x-text="sortColumn === 'size' ? (sortAsc ? '▲' : '▼') : ''"></span>
