@@ -330,6 +330,11 @@ body.fullscreen-mode .bottom-section-wrapper { flex: 1 !important; }
     .display-container.ak-no-top:not(.ak-only-ice) { flex-direction: column-reverse !important; }
     .display-container.ak-no-top:not(.ak-only-ice) .top-sections-wrapper { display: none !important; }
     .display-container.ak-no-top:not(.ak-only-ice) .bottom-section-wrapper {flex: 1 1 0 !important;min-height: 0 !important;}
+
+    /* Фіксований режим блоків без динамічного перерозподілу висоти */
+    body.ak-display .display-container.ak-static-blocks {flex: 1 1 auto !important;height: 100% !important;max-height: 100% !important;}
+    body.ak-display .display-container.ak-static-blocks .top-sections-wrapper {flex: 1.6 1 0 !important;max-height: none !important;min-height: 0 !important;}
+    body.ak-display .display-container.ak-static-blocks .bottom-section-wrapper {flex: 1 1 0 !important;max-height: none !important;min-height: 0 !important;}
 }
 
 /* ==========================================================================

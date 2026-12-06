@@ -58,6 +58,13 @@
                     class="hidden md:inline-flex hover:bg-white/10 px-2.5 py-1 rounded-lg border text-xs font-mono font-bold transition items-center gap-1.5" :title="showQr ? 'Сховати QR-код Telegram-бота' : 'Показати QR-код Telegram-бота'"><span>QR</span>
             </button>
 
+            <!-- Toggle Dynamic / Constant Blocks Button -->
+            <button @click="toggleDynamicBlocks()" :class="dynamicBlocks ? 'bg-indigo-500/20 border-indigo-400/60 text-indigo-300' : 'bg-amber-500/20 border-amber-400/60 text-amber-200'"
+                    class="hover:bg-white/10 px-2 py-1 rounded-lg border text-xs font-mono transition flex items-center gap-1" :title="dynamicBlocks ? 'Динамічні блоки увімкнено (натисніть для фіксованого показу)' : 'Фіксований показ блоків (натисніть для динамічного режиму)'">
+                <span x-text="dynamicBlocks ? '⚡' : '📌'"></span>
+                <span class="hidden sm:inline"></span>
+            </button>
+
             <!-- Fullscreen Toggle Button -->
             <button @click="toggleFullScreen()" :title="isFullscreen ? 'Вийти з повного екрана' : 'На весь екран'"
                     class="ak-fs-btn bg-transparent hover:bg-white/10 text-gray-300 hover:text-white p-1.5 sm:p-2 rounded-lg border border-gray-700/60 text-sm font-mono transition flex items-center justify-center">
@@ -72,13 +79,14 @@
         </div>
 
         <div class="display-container" :class="{
-                 'ak-top-full': topIsFull,
-                 'ak-no-top': !showCalling && !showWaiting,
-                 'ak-no-bottom': !showOnIce,
-                 'ak-only-calling': showCalling && !showWaiting && !showOnIce,
-                 'ak-only-waiting': !showCalling && showWaiting && !showOnIce,
-                 'ak-only-ice': !showCalling && !showWaiting && showOnIce,
-                 'ak-calling-and-ice': showCalling && !showWaiting && showOnIce
+                 'ak-static-blocks': !dynamicBlocks,
+                 'ak-top-full': dynamicBlocks && topIsFull,
+                 'ak-no-top': dynamicBlocks && !showCalling && !showWaiting,
+                 'ak-no-bottom': dynamicBlocks && !showOnIce,
+                 'ak-only-calling': dynamicBlocks && showCalling && !showWaiting && !showOnIce,
+                 'ak-only-waiting': dynamicBlocks && !showCalling && showWaiting && !showOnIce,
+                 'ak-only-ice': dynamicBlocks && !showCalling && !showWaiting && showOnIce,
+                 'ak-calling-and-ice': dynamicBlocks && showCalling && !showWaiting && showOnIce
              }">
             <template x-if="queueLoadError && queue.length === 0">
                 <div class="px-4 py-2.5 rounded-xl bg-red-950/85 border border-red-500/50 text-red-200 text-xs sm:text-sm font-mono flex items-center justify-between gap-3 shrink-0">
