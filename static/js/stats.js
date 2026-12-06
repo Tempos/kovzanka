@@ -11,11 +11,15 @@ function statsApp() {
         lastUpdatedLabel: "",
         error: "",
 
+        // Pagination for size analysis table
+        sizeAnalysisPage: 1,
+        sizeAnalysisPageSize: 10,
+
         // Pagination & filters for ticket list
         ticketSearch: "",
         ticketStatusFilter: "all", // "all" | "active" | "overdue" | "returned" | "cancelled" | "issues"
         currentPage: 1,
-        pageSize: 15,
+        pageSize: 10,
 
         stats: {
             period: "today",
@@ -163,11 +167,53 @@ function statsApp() {
             const list = Array.isArray(this.stats?.extra?.size_analysis) ? this.stats.extra.size_analysis : []
             return list.filter(r => r.priority === "high" || r.priority === "medium")
         },
-
         get visibleSizeAnalysisRows() {
             const list = Array.isArray(this.stats?.extra?.size_analysis) ? this.stats.extra.size_analysis : []
             if (this.showAllSizeAnalysis) return list
             return list.filter(r => r.demand_count > 0 || r.queue_shortage > 0 || r.priority === "high" || r.priority === "medium")
+        },
+        toggleSizeAnalysisMode() {
+            this.showAllSizeAnalysis = !this.showAllSizeAnalysis
+            this.sizeAnalysisPage = 1
+        },
+        onSizeAnalysisPageSizeChange() {this.sizeAnalysisPage = 1},
+        get sizeAnalysisTotalPages() {
+            const total = this.visibleSizeAnalysisRows.length
+            const size = Number(this.sizeAnalysisPageSize) || 10
+            return Math.max(1, Math.ceil(total / size))
+        },
+        get paginatedSizeAnalysisRows() {
+            const size = Number(this.sizeAnalysisPageSize) || 10
+            const page = Math.min(Math.max(1, this.sizeAnalysisPage), this.sizeAnalysisTotalPages)
+            const start = (page - 1) * size
+            return this.visibleSizeAnalysisRows.slice(start, start + size)
+        },
+        get sizeAnalysisRangeLabel() {
+            const total = this.visibleSizeAnalysisRows.length
+            if (total === 0) return "0 із 0"
+            const size = Number(this.sizeAnalysisPageSize) || 10
+            const page = Math.min(Math.max(1, this.sizeAnalysisPage), this.sizeAnalysisTotalPages)
+            const from = (page - 1) * size + 1
+            const to = Math.min(total, page * size)
+            return `${from}–${to} із ${total}`
+        },
+        get sizeAnalysisVisiblePages() {
+            const total = this.sizeAnalysisTotalPages
+            const current = Math.min(Math.max(1, this.sizeAnalysisPage), total)
+            if (total <= 7) {return Array.from({length: total}, (_, i) => i + 1)}
+            const pages = [1]
+            const left = Math.max(2, current - 1)
+            const right = Math.min(total - 1, current + 1)
+            if (left > 2) pages.push("...")
+            for (let p = left; p <= right; p++) pages.push(p)
+            if (right < total - 1) pages.push("...")
+            pages.push(total)
+            return pages
+        },
+
+        goToSizeAnalysisPage(p) {
+            if (typeof p !== "number") return
+            this.sizeAnalysisPage = Math.min(Math.max(1, p), this.sizeAnalysisTotalPages)
         },
 
         buildConicGradient(segments) {
@@ -194,7 +240,10 @@ function statsApp() {
         async fetchStats(selectedPeriod = this.period, {manual = false} = {}) {
             const periodChanged = selectedPeriod !== this.period
             this.period = selectedPeriod
-            if (periodChanged) { this.currentPage = 1 }
+            if (periodChanged) {
+                this.currentPage = 1
+                this.sizeAnalysisPage = 1
+            }
             this.loading = true
             this.error = ""
             const startedAt = Date.now()
@@ -230,6 +279,7 @@ function statsApp() {
                     },
                 }
                 if (this.currentPage > this.totalPages) { this.currentPage = this.totalPages }
+                if (this.sizeAnalysisPage > this.sizeAnalysisTotalPages) { this.sizeAnalysisPage = this.sizeAnalysisTotalPages }
                 const now = new Date()
                 this.lastUpdatedLabel = now.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false})
             } catch (e) {
@@ -336,12 +386,12 @@ function statsApp() {
 
         get totalPages() {
             const total = this.filteredTickets.length
-            const size = Number(this.pageSize) || 15
+            const size = Number(this.pageSize) || 10
             return Math.max(1, Math.ceil(total / size))
         },
 
         get paginatedTickets() {
-            const size = Number(this.pageSize) || 15
+            const size = Number(this.pageSize) || 10
             const page = Math.min(Math.max(1, this.currentPage), this.totalPages)
             const start = (page - 1) * size
             return this.filteredTickets.slice(start, start + size)
@@ -350,7 +400,7 @@ function statsApp() {
         get paginationRangeLabel() {
             const total = this.filteredTickets.length
             if (total === 0) return "0 із 0"
-            const size = Number(this.pageSize) || 15
+            const size = Number(this.pageSize) || 10
             const page = Math.min(Math.max(1, this.currentPage), this.totalPages)
             const from = (page - 1) * size + 1
             const to = Math.min(total, page * size)
