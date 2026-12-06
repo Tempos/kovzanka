@@ -25,6 +25,17 @@ body.ak-kasa2 .status-calling { background-color: rgb(16 185 129 / .22) !importa
 body.ak-kasa2 .ak-issue-note { background-color: #4c1324 !important; border-color: #fb7185 !important; color: #ffe4e6 !important; }
 
 /* ==========================================================================
+   Статистика: мобільний портрет (<640px) — компактні числа у KPI-картках
+   ========================================================================== */
+@media (max-width: 639px) {
+    body.ak-stats .grid.grid-cols-2 > div:nth-child(5) .text-xl {
+        font-size: 0.875rem !important; /* 14px; try 0.8125rem (13px) if still tight */
+        line-height: 1.15rem !important;
+        letter-spacing: -0.03em;
+    }
+}
+
+/* ==========================================================================
    Табло черги — базові стилі
    ========================================================================== */
 ::-webkit-scrollbar { width: 6px; height: 6px; }

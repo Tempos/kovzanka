@@ -12,6 +12,8 @@ function statsApp() {
         metricMode: "guests", // "guests" | "tickets"
         showAllSizeAnalysis: false,
         loading: false,
+        customDateOpen: false,
+        statsRequestSeq: 0,
         lastUpdatedLabel: "",
         error: "",
 
@@ -96,7 +98,7 @@ function statsApp() {
         get hasCustomDateFilter() {
             return Boolean(this.specificDate || this.dateFrom || this.dateTo)
         },
-        get hasRangeDateFilter() {return Boolean(this.dateFrom || this.dateTo)},
+        get hasRangeDateFilter() { return Boolean(this.dateFrom || this.dateTo) },
         get effectiveDateRange() {
             if (this.specificDate) {
                 return {from: this.specificDate, to: this.specificDate}
@@ -107,14 +109,17 @@ function statsApp() {
             }
         },
         get isHourlyChart() {
-            if (!this.hasCustomDateFilter) {return this.period === "today"}
-            return Boolean(this.specificDate)
+            if (!this.hasCustomDateFilter) { return this.period === "today" }
+            if (this.specificDate) { return true }
+            return Boolean(this.dateFrom && this.dateTo && this.dateFrom === this.dateTo)
         },
 
+        toggleCustomDatePanel() {this.customDateOpen = !this.customDateOpen},
         selectPresetPeriod(preset) {
             this.specificDate = ""
             this.dateFrom = ""
             this.dateTo = ""
+            this.customDateOpen = false
             void this.fetchStats(preset, {manual: true})
         },
 
@@ -125,7 +130,7 @@ function statsApp() {
             }
             this.currentPage = 1
             this.sizeAnalysisPage = 1
-            void this.fetchStats(this.hasCustomDateFilter ? "all" : this.period, {manual: true})
+            void this.fetchStats(this.period, {manual: true})
         },
 
         onDateRangeChange() {
@@ -139,14 +144,14 @@ function statsApp() {
             }
             this.currentPage = 1
             this.sizeAnalysisPage = 1
-            void this.fetchStats(this.hasCustomDateFilter ? "all" : this.period, {manual: true})
+            void this.fetchStats(this.period, {manual: true})
         },
 
         clearSpecificDate() {
             this.specificDate = ""
             this.currentPage = 1
             this.sizeAnalysisPage = 1
-            void this.fetchStats(this.hasCustomDateFilter ? "all" : this.period, {manual: true})
+            void this.fetchStats(this.period, {manual: true})
         },
 
         clearDateRange() {
@@ -154,15 +159,17 @@ function statsApp() {
             this.dateTo = ""
             this.currentPage = 1
             this.sizeAnalysisPage = 1
-            void this.fetchStats(this.hasCustomDateFilter ? "all" : this.period, {manual: true})
+            void this.fetchStats(this.period, {manual: true})
         },
 
         clearDateFilter() {
             this.specificDate = ""
             this.dateFrom = ""
             this.dateTo = ""
+            this.customDateOpen = false
             this.currentPage = 1
-            void this.fetchStats("today", {manual: true})
+            this.sizeAnalysisPage = 1
+            void this.fetchStats(this.period, {manual: true})
         },
 
         parseTicketIsoDate(createdAtStr) {
@@ -186,6 +193,7 @@ function statsApp() {
                 this.currentPage = 1
                 this.sizeAnalysisPage = 1
             }
+            const seq = ++this.statsRequestSeq
             this.loading = true
             this.error = ""
             const startedAt = Date.now()
@@ -199,11 +207,15 @@ function statsApp() {
                     fetch(`/api/stats?${params.toString()}`),
                     typeof this.fetchInventory === "function" ? this.fetchInventory() : Promise.resolve(),
                 ])
+                if (seq !== this.statsRequestSeq) return
+
                 if (!res.ok) {
                     this.error = `Не вдалося завантажити статистику (${res.status})`
                     return
                 }
                 const data = await res.json()
+                if (seq !== this.statsRequestSeq) return
+
                 const activeStatuses = new Set(["ЧЕКАЄ", "ВИКЛИКАЄТЬСЯ", "ОБСЛУГОВУЄТЬСЯ", "WAITING", "CALLING", "SERVED"])
                 const normalizedTickets = Array.isArray(data.tickets)
                     ? data.tickets.map(t => ({
@@ -230,14 +242,17 @@ function statsApp() {
                 const now = new Date()
                 this.lastUpdatedLabel = now.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false})
             } catch (e) {
+                if (seq !== this.statsRequestSeq) return
                 console.error("Помилка завантаження статистики:", e)
                 this.error = "Помилка мережі при завантаженні статистики"
             } finally {
-                if (manual) {
-                    const elapsed = Date.now() - startedAt
-                    if (elapsed < 250) { await new Promise(resolve => setTimeout(resolve, 250 - elapsed)) }
+                if (seq === this.statsRequestSeq) {
+                    if (manual) {
+                        const elapsed = Date.now() - startedAt
+                        if (elapsed < 250) { await new Promise(resolve => setTimeout(resolve, 250 - elapsed)) }
+                    }
+                    if (seq === this.statsRequestSeq) {this.loading = false}
                 }
-                this.loading = false
             }
         },
 
@@ -318,7 +333,7 @@ function statsApp() {
 
         // --- SIZE & SHORTAGE ANALYSIS ---
         get waitingShortageSizes() {
-            const waitingStatuses = new Set(["ЧЕКАЄ", "WAITING", "ВИКЛИКАЄТЬСЯ", "CALLING"])
+            const waitingStatuses = new Set(["ЧЕКАЄ", "ВИКЛИКАЄТЬСЯ", "CALLING", "WAITING"])
             const tickets = Array.isArray(this.stats?.tickets) ? this.stats.tickets : []
             const busyList = Array.isArray(this.stats?.extra?.busy_sizes) ? this.stats.extra.busy_sizes : []
 
