@@ -51,9 +51,9 @@
         </div>
 
         <!-- Inventory Table Component -->
-        <div class="bg-white shadow rounded-lg p-2 sm:p-4 overflow-x-auto">
+        <div class="bg-white shadow rounded-lg p-2 sm:p-4">
             <table class="w-full divide-y divide-gray-200 text-left text-xs sm:text-sm">
-                <thead>
+                <thead class="sticky top-0 z-10 bg-gray-50 shadow-sm">
                 <tr class="bg-gray-50 text-gray-600 uppercase text-[10px] sm:text-xs font-medium tracking-wider select-none">
                     <th @click="sortBy('size')" class="py-2 px-2 sm:py-3 sm:px-4 cursor-pointer hover:bg-gray-100">
                         Розмір <span x-text="sortColumn === 'size' ? (sortAsc ? '▲' : '▼') : ''"></span>

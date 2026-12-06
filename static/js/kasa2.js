@@ -103,6 +103,22 @@ function kasa2App() {
             if (item.shoe_sizes && Array.isArray(item.shoe_sizes)) {
                 if (item.shoe_sizes.some(sz => String(sz).toLowerCase().includes(q))) return true
             }
+
+            const statusAliases = {
+                "ЧЕКАЄ": ["чекає", "очікує", "waiting"],
+                "WAITING": ["чекає", "очікує", "waiting"],
+                "ВИКЛИКАЄТЬСЯ": ["викликається", "виклик", "calling"],
+                "CALLING": ["викликається", "виклик", "calling"],
+                "ОБСЛУГОВУЄТЬСЯ": ["обслуговується", "на льоду", "served", "active"],
+                "SERVED": ["обслуговується", "на льоду", "served", "active"],
+                "ПОВЕРНЕНО": ["повернено", "returned"],
+                "RETURNED": ["повернено", "returned"],
+                "СКАСОВАНО": ["скасовано", "cancelled", "canceled"],
+                "CANCELLED": ["скасовано", "cancelled", "canceled"],
+            }
+            const aliases = statusAliases[item.status] || (item.status ? [String(item.status).toLowerCase()] : [])
+            if (aliases.some(alias => alias.includes(q))) return true
+
             return false
         },
 
