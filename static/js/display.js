@@ -1,10 +1,17 @@
 function displayApp() {
+    const STORAGE_KEY = "ak_display_dynamic_blocks"
+    let initialDynamic = false
+    try {
+        const saved = localStorage.getItem(STORAGE_KEY)
+        if (saved !== null) initialDynamic = saved === "true"
+    } catch (e) {}
+
     return {
         ...queueMixin(),
         ...wsSyncMixin(),
 
         // --- STATE AND VARIABLES ---
-        autoHideEmpty: true,
+        dynamicBlocks: initialDynamic,
         hideCalling: false,
         hideWaiting: false,
         hideOnIce: false,
@@ -12,6 +19,8 @@ function displayApp() {
         now: Date.now(),
         showQr: false,
         _prevFloatingQrNeeded: null,
+
+        get autoHideEmpty() { return this.dynamicBlocks },
 
         // --- COMPUTED PROPERTIES ---
         get callingItems() { return this.queue.filter(item => item.status === "ВИКЛИКАЄТЬСЯ") },
@@ -37,27 +46,33 @@ function displayApp() {
         },
 
         get hasEmbeddedQr() {
-            if (!this.showCalling || this.callingItems.length === 0) return false
+            if (!this.showCalling) return false
+            if (!this.dynamicBlocks && this.callingItems.length === 0) {return this.maxTopRows > 0}
+            if (this.callingItems.length === 0) return false
             return this.callingRowsCount < this.maxTopRows
         },
 
         get showCalling() {
             if (this.hideCalling) return false
+            if (!this.dynamicBlocks) return true
             if (this.queueLoadError && this.callingItems.length === 0) return true
             return !(this.autoHideEmpty && this.callingItems.length === 0)
         },
         get showWaiting() {
             if (this.hideWaiting) return false
+            if (!this.dynamicBlocks) return true
             if (this.queueLoadError && this.waitingItems.length === 0) return true
             return !(this.autoHideEmpty && this.waitingItems.length === 0)
         },
         get showOnIce() {
             if (this.hideOnIce) return false
+            if (!this.dynamicBlocks) return true
             if (this.queueLoadError && this.servedItems.length === 0) return true
             return !(this.autoHideEmpty && this.servedItems.length === 0)
         },
 
         get topIsFull() {
+            if (!this.dynamicBlocks) return false
             const isFhd = window.innerWidth >= 1536 && window.innerHeight >= 750
             const callingCols = isFhd ? 4 : 5
             const waitingCols = isFhd ? 8 : 10
@@ -66,8 +81,28 @@ function displayApp() {
             return Math.max(callingRows, waitingRows) >= 4
         },
 
+        toggleDynamicBlocks() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY)
+                if (saved !== null) this.dynamicBlocks = saved === "true"
+            } catch (e) {}
+            this.dynamicBlocks = !this.dynamicBlocks
+            try {
+                localStorage.setItem(STORAGE_KEY, String(this.dynamicBlocks))
+            } catch (e) {}
+            this.syncFloatingQr()
+        },
+
         syncFloatingQr() {
             requestAnimationFrame(() => {
+                if (!this.dynamicBlocks) {
+                    const needsFloatingQr = !this.hasEmbeddedQr
+                    if (needsFloatingQr !== this._prevFloatingQrNeeded) {
+                        this.showQr = needsFloatingQr
+                        this._prevFloatingQrNeeded = needsFloatingQr
+                    }
+                    return
+                }
                 const isCallingEmpty = this.callingItems.length === 0
                 const needsFloatingQr = isCallingEmpty || !this.hasEmbeddedQr
 
@@ -116,6 +151,12 @@ function displayApp() {
 
         // --- LIFECYCLE ---
         init() {
+            window.addEventListener("storage", (event) => {
+                if (event.key !== STORAGE_KEY || event.newValue === null) return
+                this.dynamicBlocks = event.newValue === "true"
+                this.syncFloatingQr()
+            })
+
             const origFetchQueue = this.fetchQueue.bind(this)
             this.fetchQueue = async () => {
                 await origFetchQueue()
