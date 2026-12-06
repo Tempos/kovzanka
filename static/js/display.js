@@ -4,12 +4,13 @@ function displayApp() {
         ...wsSyncMixin(),
 
         // --- STATE AND VARIABLES ---
-        isFullscreen: false,
-        now: Date.now(),
+        autoHideEmpty: true,
         hideCalling: false,
         hideWaiting: false,
         hideOnIce: false,
-        autoHideEmpty: true,
+        isFullscreen: false,
+        now: Date.now(),
+        showQr: false,
 
         // --- COMPUTED PROPERTIES ---
         get callingItems() {return this.queue.filter(item => item.status === "ВИКЛИКАЄТЬСЯ")},
@@ -78,6 +79,6 @@ function displayApp() {
             this.syncFullscreenClass()
             document.addEventListener("fullscreenchange", () => this.syncFullscreenClass())
             window.addEventListener("resize", () => this.syncFullscreenClass())
-        }
+        },
     }
 }
