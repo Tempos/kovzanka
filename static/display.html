@@ -117,8 +117,8 @@
                         <div class="text-center py-6 text-gray-500 font-medium text-sm m-auto">Немає активних викликів</div>
                     </template>
 
-                    <!-- Inside INVITATIONS (<div x-show="showCalling" ...>) right before its closing </div> -->
-                    <div x-show="callingItems.length <= 8 && waitingItems.length >= 9" x-transition.opacity class="hidden md:flex items-center gap-3 mt-auto pt-2.5 border-t border-green-500/20 shrink-0">
+                    <!-- Embedded QR inside INVITATIONS (hidden when calling reaches max rows) -->
+                    <div x-show="hasEmbeddedQr" x-transition.opacity class="hidden md:flex items-center gap-3 mt-auto pt-2.5 border-t border-green-500/20 shrink-0">
                         <img src="/static/brand/akulamama_bot_qr.jpg" alt="Telegram бот @AKULAMAMA_BOT" class="w-24 h-24 xl:w-28 xl:h-28 object-contain rounded-xl bg-white p-1 shrink-0 shadow">
                         <div class="min-w-0 text-left leading-snug">
                             <div class="text-[11px] font-bold uppercase tracking-wider text-green-400">Telegram-бот</div>

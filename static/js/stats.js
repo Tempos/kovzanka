@@ -2,6 +2,7 @@ function statsApp() {
     return {
         ...inventoryMixin(),
         ...wsSyncMixin(),
+        ...scrollTopMixin(),
 
         period: "today",
         metricMode: "guests", // "guests" | "tickets"
@@ -380,6 +381,7 @@ function statsApp() {
         get wsStatus() { return getWsStatus(this.wsConnected) },
 
         async init() {
+            this.initScrollTop()
             if (typeof this.fetchInventory === "function") { await this.fetchInventory() }
             await this.fetchStats("today")
             this.initWebSocket()
