@@ -3,6 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta content="width=device-width, initial-scale=1.0" name="viewport">
+    <link rel="icon" href="/static/brand/logo-small-white.png" type="image/png">
+    <link rel="shortcut icon" href="/static/brand/logo-small-white.png" type="image/png">
     <title>Табло черги - Ковзанка</title>
     <script defer src="/static/js/alpine.js"></script>
     <script src="/static/js/tailwind.js"></script>
@@ -34,33 +36,34 @@
             <span class="ak-phone-only text-xs font-black uppercase tracking-wider text-blue-400 text-center truncate">Електронна черга</span>
 
             <!-- Hide Calling Button -->
-            <button @click="hideCalling = !hideCalling"
-                    :class="hideCalling ? 'bg-green-500/20 border-green-400/60 text-green-300' : 'bg-transparent text-gray-300 hover:text-white border-gray-700/60'"
-                    class="hover:bg-white/10 px-2 py-1 rounded-lg border text-xs font-mono transition flex items-center justify-center"
-                    :title="hideCalling ? 'Показати блок Запрошуються' : 'Сховати блок Запрошуються'">
+            <button @click="hideCalling = !hideCalling" :class="hideCalling ? 'bg-green-500/20 border-green-400/60 text-green-300' : 'bg-transparent text-gray-300 hover:text-white border-gray-700/60'"
+                    class="hover:bg-white/10 px-2 py-1 rounded-lg border text-xs font-mono transition flex items-center justify-center" :title="hideCalling ? 'Показати блок Запрошуються' : 'Сховати блок Запрошуються'">
                 <span>📣</span>
             </button>
 
             <!-- Hide Waiting Button -->
-            <button @click="hideWaiting = !hideWaiting"
-                    :class="hideWaiting ? 'bg-yellow-500/20 border-yellow-400/60 text-yellow-300' : 'bg-transparent text-gray-300 hover:text-white border-gray-700/60'"
-                    class="hover:bg-white/10 px-2 py-1 rounded-lg border text-xs font-mono transition flex items-center justify-center"
-                    :title="hideWaiting ? 'Показати блок Готуються' : 'Сховати блок Готуються'">
+            <button @click="hideWaiting = !hideWaiting" :class="hideWaiting ? 'bg-yellow-500/20 border-yellow-400/60 text-yellow-300' : 'bg-transparent text-gray-300 hover:text-white border-gray-700/60'"
+                    class="hover:bg-white/10 px-2 py-1 rounded-lg border text-xs font-mono transition flex items-center justify-center" :title="hideWaiting ? 'Показати блок Готуються' : 'Сховати блок Готуються'">
                 <span>⏳</span>
             </button>
 
             <!-- Toggle Hide In Ice Button -->
-            <button @click="hideOnIce = !hideOnIce"
-                    :class="hideOnIce ? 'bg-blue-500/20 border-blue-400/60 text-blue-300' : 'bg-transparent text-gray-300 hover:text-white border-gray-700/60'"
-                    class="hover:bg-white/10 px-2 py-1 rounded-lg border text-xs font-mono transition flex items-center justify-center"
-                    :title="hideOnIce ? 'Показати блок На льоду' : 'Сховати блок На льоду'">
+            <button @click="hideOnIce = !hideOnIce" :class="hideOnIce ? 'bg-blue-500/20 border-blue-400/60 text-blue-300' : 'bg-transparent text-gray-300 hover:text-white border-gray-700/60'"
+                    class="hover:bg-white/10 px-2 py-1 rounded-lg border text-xs font-mono transition flex items-center justify-center" :title="hideOnIce ? 'Показати блок На льоду' : 'Сховати блок На льоду'">
                 <span>🧊</span>
             </button>
+
+            <!-- Toggle TV QR Overlay Button -->
+            <button @click="showQr = !showQr" :class="showQr ? 'bg-blue-500/25 border-blue-400/70 text-blue-200' : 'bg-transparent text-gray-300 hover:text-white border-gray-700/60'"
+                    class="hidden md:inline-flex hover:bg-white/10 px-2.5 py-1 rounded-lg border text-xs font-mono font-bold transition items-center gap-1.5" :title="showQr ? 'Сховати QR-код Telegram-бота' : 'Показати QR-код Telegram-бота'"><span>QR</span>
+            </button>
+
             <!-- Fullscreen Toggle Button -->
-            <button @click="toggleFullScreen()" class="ak-fs-btn bg-transparent hover:bg-white/10 text-gray-300 hover:text-white p-1.5 sm:p-2 rounded-lg border border-gray-700/60 text-sm font-mono transition flex items-center justify-center"
-                    :title="isFullscreen ? 'Вийти з повного екрана' : 'На весь екран'">
+            <button @click="toggleFullScreen()" :title="isFullscreen ? 'Вийти з повного екрана' : 'На весь екран'"
+                    class="ak-fs-btn bg-transparent hover:bg-white/10 text-gray-300 hover:text-white p-1.5 sm:p-2 rounded-lg border border-gray-700/60 text-sm font-mono transition flex items-center justify-center">
                 <span class="text-sm sm:text-base leading-none" x-text="isFullscreen ? '🗗' : '🗖'"></span>
             </button>
+
             <!-- WebSocket Status Badge -->
             <div :title="wsStatus.title" class="inline-flex items-center justify-center py-1 cursor-help shrink-0">
                 <span :class="wsStatus.class" class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full transition-colors inline-block"></span>
@@ -68,8 +71,8 @@
             </div>
         </div>
 
-        <div class="display-container"
-             :class="{
+        <div class="display-container" :class="{
+                 'ak-top-full': topIsFull,
                  'ak-no-top': !showCalling && !showWaiting,
                  'ak-no-bottom': !showOnIce,
                  'ak-only-calling': showCalling && !showWaiting && !showOnIce,
@@ -85,6 +88,7 @@
                     </button>
                 </div>
             </template>
+
             <!-- TOP BLOCKS CONTAINER -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3 top-sections-wrapper min-h-0">
                 <!-- INVITATIONS -->
@@ -114,6 +118,16 @@
                     <template x-if="callingItems.length === 0">
                         <div class="text-center py-6 text-gray-500 font-medium text-sm m-auto">Немає активних викликів</div>
                     </template>
+
+                    <!-- Embedded QR inside INVITATIONS (hidden when calling reaches max rows) -->
+                    <div x-show="hasEmbeddedQr" x-transition.opacity class="hidden md:flex items-center gap-3 mt-auto pt-2.5 border-t border-green-500/20 shrink-0">
+                        <img src="/static/brand/akulamama_bot_qr.jpg" alt="Telegram бот @AKULAMAMA_BOT" class="w-24 h-24 xl:w-28 xl:h-28 object-contain rounded-xl bg-white p-1 shrink-0 shadow">
+                        <div class="min-w-0 text-left leading-snug">
+                            <div class="text-[11px] font-bold uppercase tracking-wider text-green-400">Telegram-бот</div>
+                            <div class="text-sm xl:text-base font-mono font-extrabold text-white truncate">@AKULAMAMA_BOT</div>
+                            <div class="text-[11px] text-gray-300 mt-0.5">Скануйте, щоб отримати сповіщення про чергу</div>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- QUEUED -->
@@ -130,7 +144,8 @@
                                     <span class="tile-people font-normal opacity-85" x-text="' (' + getItemPeopleCount(item) + ' ос.)'"></span>
                                 </span>
                                 <div class="tile-line text-[11px] sm:text-xs text-gray-300 font-mono font-semibold leading-tight truncate" x-text="'Час: ' + item.duration_minutes + ' хв'"></div>
-                                <div class="tile-sizes text-[10px] sm:text-[11px] text-gray-100 font-mono font-semibold leading-tight line-clamp-2 break-words" :title="formatSizesSummary(item.shoe_sizes, 500)" x-text="typeof formatSizesSummary === 'function' ? formatSizesSummary(item.shoe_sizes) : (Array.isArray(item.shoe_sizes) ? item.shoe_sizes.join(', ') : (item.shoe_sizes || '—'))">
+                                <div class="tile-sizes text-[10px] sm:text-[11px] text-gray-100 font-mono font-semibold leading-tight line-clamp-2 break-words" :title="formatSizesSummary(item.shoe_sizes, 500)"
+                                     x-text="typeof formatSizesSummary === 'function' ? formatSizesSummary(item.shoe_sizes) : (Array.isArray(item.shoe_sizes) ? item.shoe_sizes.join(', ') : (item.shoe_sizes || '—'))">
                                 </div>
                             </div>
                         </template>
@@ -150,7 +165,8 @@
                 </h2>
                 <div class="ak-tiles overflow-y-auto pr-1 flex-1 min-h-0 content-start">
                     <template :key="item.id" x-for="item in servedItems">
-                        <div class="border rounded-lg p-1.5 text-center flex flex-col justify-center gap-0.5 transition h-[94px] shrink-0" x-data="{ get phase() { return getSessionPhase(item, now) } }" :class="isOverdue(item.session_end, item, now) ? 'bg-red-950/80 border-red-500 animate-pulse' : (phase?.phase === 'LACING' ? 'bg-teal-950/80 border-teal-500/60' : 'bg-blue-950/80 border-blue-500/50')">
+                        <div class="border rounded-lg p-1.5 text-center flex flex-col justify-center gap-0.5 transition h-[94px] shrink-0" x-data="{ get phase() { return getSessionPhase(item, now) } }"
+                             :class="isOverdue(item.session_end, item, now) ? 'bg-red-950/80 border-red-500 animate-pulse' : (phase?.phase === 'LACING' ? 'bg-teal-950/80 border-teal-500/60' : 'bg-blue-950/80 border-blue-500/50')">
                             <span class="tile-num text-xl sm:text-2xl font-mono block leading-none tracking-tight" :class="isOverdue(item.session_end, item, now) ? 'text-red-300' : (phase?.phase === 'LACING' ? 'text-teal-300' : 'text-blue-300')">
                                 <span class="font-extrabold" x-text="'#' + item.ticket_number"></span>
                                 <span class="tile-people font-normal opacity-85" x-text="' (' + getItemPeopleCount(item) + ' ос.)'"></span>
@@ -180,6 +196,19 @@
                     <div class="text-center py-2 text-gray-500 font-medium text-xs m-auto">Наразі нікого немає на льоду</div>
                 </template>
             </div>
+        </div>
+    </div>
+
+    <!-- Floating TV QR Overlay (zero impact on grid layout) -->
+    <div x-show="showQr" x-transition class="hidden md:flex fixed bottom-5 right-6 z-40 items-center gap-4 bg-gray-900/95 backdrop-blur-md border-2 border-blue-500/50 rounded-2xl p-4 shadow-2xl">
+        <img src="/static/brand/akulamama_bot_qr.jpg" alt="Telegram бот @AKULAMAMA_BOT" class="w-36 h-36 xl:w-44 xl:h-44 object-contain rounded-xl bg-white p-1.5 shrink-0">
+        <div class="text-left leading-snug pr-1">
+            <div class="text-xs font-bold uppercase tracking-wider text-blue-400">Telegram-бот черги</div>
+            <div class="text-xl font-mono font-extrabold text-white mt-0.5">@AKULAMAMA_BOT</div>
+            <div class="text-xs text-gray-300 mt-1 max-w-[180px]">Наведіть камеру телефону, щоб стежити за чергою</div>
+            <button @click="showQr = false" class="mt-2.5 px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 border border-gray-600 text-[11px] font-mono text-gray-300 transition">
+                Сховати
+            </button>
         </div>
     </div>
 </main>

@@ -19,7 +19,8 @@ def init_inventory_db(db_session):
 
                 if not (existing := db_session.query(SkateInventory).filter(SkateInventory.size == size_name).first()):
                     db_session.add(
-                        SkateInventory(size=size_name, total_stock=10, maintenance_count=0, is_deleted=False))
+                        SkateInventory(size=size_name, total_stock=10, maintenance_count=0, is_deleted=False)
+                    )
                 elif existing.is_deleted:
                     continue  # Skip recreating sizes that were explicitly deleted by an admin
         db_session.commit()
@@ -58,12 +59,7 @@ def process_range_expansion(db_session, raw_size: str, cat_suffix: str, total_st
             created_count += 1
             continue
 
-        db_session.add(SkateInventory(
-            size=size_str,
-            total_stock=total_stock,
-            maintenance_count=0,
-            is_deleted=False
-        ))
+        db_session.add(SkateInventory(size=size_str, total_stock=total_stock, maintenance_count=0, is_deleted=False))
         created_count += 1
 
     db_session.commit()
@@ -75,17 +71,20 @@ def revert_unfulfillable_calling_tickets(db: Session) -> bool:
     Автоматично повертає назад у статус 'ЧЕКАЄ' ті талони у статусі 'ВИКЛИКАЄТЬСЯ',
     на які вже не вистачає реального вільного інвентарю.
     """
-    active_items = db.query(QueueItem).filter(
-        QueueItem.status.in_([QueueStatus.WAITING, QueueStatus.CALLING, QueueStatus.SERVED])
-    ).all()
+    active_items = (
+        db.query(QueueItem)
+        .filter(QueueItem.status.in_([QueueStatus.WAITING, QueueStatus.CALLING, QueueStatus.SERVED]))
+        .all()
+    )
 
     db_inventory_records = db.query(SkateInventory).filter(SkateInventory.is_deleted == False).all()
     inventory = calculate_live_inventory(active_items, db_inventory_records)
 
     calling_tickets = [
-        item for item in active_items
-        if (item.status.value if hasattr(item.status, "value") else str(item.status)) in ("ВИКЛИКАЄТЬСЯ", "CALLING",
-                                                                                          QueueStatus.CALLING)
+        item
+        for item in active_items
+        if (item.status.value if hasattr(item.status, "value") else str(item.status))
+        in ("ВИКЛИКАЄТЬСЯ", "CALLING", QueueStatus.CALLING)
     ]
     # Сортуємо за часом виклику, щоб першими оброблялися найстаріші виклики
     calling_tickets.sort(key=lambda x: x.called_at or x.created_at)
@@ -124,12 +123,7 @@ def upsert_inventory_item(db_session, size: str, total_stock: int, maintenance_c
         db_session.refresh(existing_item)
         return existing_item
 
-    item = SkateInventory(
-        size=size,
-        total_stock=total_stock,
-        maintenance_count=maintenance_count,
-        is_deleted=False
-    )
+    item = SkateInventory(size=size, total_stock=total_stock, maintenance_count=maintenance_count, is_deleted=False)
     db_session.add(item)
     db_session.commit()
     db_session.refresh(item)
@@ -156,7 +150,7 @@ def _build_base_inventory(db_inventory_records: List[Any]) -> Dict[str, Dict[str
 
 
 def _finalize_inventory_metrics(
-        inventory: Dict[str, Dict[str, Any]], size_end_times: Dict[str, List[datetime]], current_time: datetime
+    inventory: Dict[str, Dict[str, Any]], size_end_times: Dict[str, List[datetime]], current_time: datetime
 ):
     """Computes final availability, deficits, and estimated wait times."""
     for size_key, inv in inventory.items():
@@ -177,8 +171,13 @@ def _finalize_inventory_metrics(
 def _process_queue_items(active_items: List[Any], inventory: Dict[str, Dict[str, Any]]):
     """Accumulates items currently waiting in queue per size."""
     queue_statuses = (
-        "ЧЕКАЄ", "WAITING", "PENDING", "ВИКЛИКАЄТЬСЯ", "CALLING",
-        "QueueStatus.WAITING", "QueueStatus.CALLING"
+        "ЧЕКАЄ",
+        "WAITING",
+        "PENDING",
+        "ВИКЛИКАЄТЬСЯ",
+        "CALLING",
+        "QueueStatus.WAITING",
+        "QueueStatus.CALLING",
     )
     for item in active_items:
         status_val = item.status.value if hasattr(item.status, "value") else str(item.status)
@@ -190,7 +189,7 @@ def _process_queue_items(active_items: List[Any], inventory: Dict[str, Dict[str,
 
 
 def _process_served_items(
-        active_items: List[Any], inventory: Dict[str, Dict[str, Any]], current_time: datetime
+    active_items: List[Any], inventory: Dict[str, Dict[str, Any]], current_time: datetime
 ) -> Dict[str, List[datetime]]:
     """Accumulates items currently in use and tracks session end times."""
     served_statuses = ("ОБСЛУГОВУЄТЬСЯ", "SERVED", "QueueStatus.SERVED")

@@ -1,7 +1,6 @@
 import hashlib
 import os
 import secrets
-from typing import Optional
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
@@ -23,14 +22,23 @@ ADMIN_SESSIONS = set()
 
 @router.post("/api/login")
 @limiter.limit("5/minute")
-def login(data: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
+def login(
+    data: LoginRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
     clean_username = data.username.strip()
     if not clean_username or not data.password:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Введіть логін та пароль")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Введіть логін та пароль"
+        )
 
     user = db.query(User).filter(User.username == clean_username).first()
     if not user or not verify_password(data.password, user.password):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Невірний логін або пароль")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Невірний логін або пароль"
+        )
 
     assigned_role = (user.role or "").strip().lower()
     session_token = secrets.token_hex(32)
@@ -47,7 +55,10 @@ def login(data: LoginRequest, request: Request, response: Response, db: Session 
         KASA2_SESSIONS.add(session_token)
         cookie_name = "kasa2_session"
     else:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Неприпустима роль користувача")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Неприпустима роль користувача",
+        )
 
     response.set_cookie(
         key=cookie_name,
@@ -62,11 +73,11 @@ def login(data: LoginRequest, request: Request, response: Response, db: Session 
 
 @router.get("/logout")
 def logout_endpoint(
-        request: Request,
-        response: Response,
-        kasa1_session: Optional[str] = Cookie(None),
-        kasa2_session: Optional[str] = Cookie(None),
-        admin_session: Optional[str] = Cookie(None),
+    request: Request,
+    response: Response,
+    kasa1_session: str | None = Cookie(None),
+    kasa2_session: str | None = Cookie(None),
+    admin_session: str | None = Cookie(None),
 ):
     origin = request.headers.get("origin")
     referer = request.headers.get("referer")
@@ -80,7 +91,10 @@ def logout_endpoint(
         and urlparse(referer).netloc == host
     )
     if not is_same_origin:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cross-site logout requests are not allowed")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cross-site logout requests are not allowed",
+        )
 
     if kasa1_session:
         KASA1_SESSIONS.discard(kasa1_session)
@@ -97,9 +111,9 @@ def logout_endpoint(
 
 
 def get_authenticated_roles(
-        admin_session: Optional[str] = None,
-        kasa1_session: Optional[str] = None,
-        kasa2_session: Optional[str] = None,
+    admin_session: str | None = None,
+    kasa1_session: str | None = None,
+    kasa2_session: str | None = None,
 ) -> set[str]:
     roles: set[str] = set()
     if admin_session and admin_session in ADMIN_SESSIONS:
@@ -112,54 +126,88 @@ def get_authenticated_roles(
 
 
 def has_any_role(
-        allowed_roles: set[str],
-        admin_session: Optional[str] = None,
-        kasa1_session: Optional[str] = None,
-        kasa2_session: Optional[str] = None,
+    allowed_roles: set[str],
+    admin_session: str | None = None,
+    kasa1_session: str | None = None,
+    kasa2_session: str | None = None,
 ) -> bool:
-    return bool(get_authenticated_roles(admin_session, kasa1_session, kasa2_session) & allowed_roles)
+    return bool(
+        get_authenticated_roles(admin_session, kasa1_session, kasa2_session)
+        & allowed_roles
+    )
 
 
 def build_role_context(
-        admin_session: Optional[str] = None,
-        kasa1_session: Optional[str] = None,
-        kasa2_session: Optional[str] = None,
+    admin_session: str | None = None,
+    kasa1_session: str | None = None,
+    kasa2_session: str | None = None,
 ) -> dict:
     roles = get_authenticated_roles(admin_session, kasa1_session, kasa2_session)
     is_admin = "admin" in roles
     is_kasa2 = "kasa2" in roles and not is_admin
     is_kasa1 = "kasa1" in roles and not is_admin and not is_kasa2
-    role = "admin" if is_admin else "kasa2" if is_kasa2 else "kasa1" if is_kasa1 else None
+    role = (
+        "admin" if is_admin else "kasa2" if is_kasa2 else "kasa1" if is_kasa1 else None
+    )
 
-    return {"is_admin": is_admin, "is_kasa1": is_kasa1, "is_kasa2": is_kasa2, "role": role, "roles": roles}
+    return {
+        "is_admin": is_admin,
+        "is_kasa1": is_kasa1,
+        "is_kasa2": is_kasa2,
+        "role": role,
+        "roles": roles,
+    }
 
 
-def is_authenticated_kasa1(kasa1_session: Optional[str] = None, admin_session: Optional[str] = None) -> bool:
-    return "kasa1" in get_authenticated_roles(admin_session=admin_session, kasa1_session=kasa1_session)
+def is_authenticated_kasa1(
+    kasa1_session: str | None = None, admin_session: str | None = None
+) -> bool:
+    return "kasa1" in get_authenticated_roles(
+        admin_session=admin_session, kasa1_session=kasa1_session
+    )
 
 
-def is_authenticated_kasa2(kasa2_session: Optional[str] = None, admin_session: Optional[str] = None) -> bool:
-    return "kasa2" in get_authenticated_roles(admin_session=admin_session, kasa2_session=kasa2_session)
+def is_authenticated_kasa2(
+    kasa2_session: str | None = None, admin_session: str | None = None
+) -> bool:
+    return "kasa2" in get_authenticated_roles(
+        admin_session=admin_session, kasa2_session=kasa2_session
+    )
 
 
-def is_authenticated_admin(admin_session: Optional[str] = None) -> bool:
+def is_authenticated_admin(admin_session: str | None = None) -> bool:
     return "admin" in get_authenticated_roles(admin_session=admin_session)
 
 
 # FastAPI dependencies
-def verify_kasa1(kasa1_session: Optional[str] = Cookie(None), admin_session: Optional[str] = Cookie(None)):
+def verify_kasa1(
+    kasa1_session: str | None = Cookie(None),
+    admin_session: str | None = Cookie(None),
+):
     if not is_authenticated_kasa1(kasa1_session, admin_session):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Необхідна авторизація Каси 1")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Необхідна авторизація Каси 1",
+        )
 
 
-def verify_kasa2(kasa2_session: Optional[str] = Cookie(None), admin_session: Optional[str] = Cookie(None)):
+def verify_kasa2(
+    kasa2_session: str | None = Cookie(None),
+    admin_session: str | None = Cookie(None),
+):
     if not is_authenticated_kasa2(kasa2_session, admin_session):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Необхідна авторизація Каси 2")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Необхідна авторизація Каси 2",
+        )
 
 
-def verify_admin(admin_session: Optional[str] = Cookie(None)):
+def verify_admin(admin_session: str | None = Cookie(None)):
     if not is_authenticated_admin(admin_session):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Необхідні права адміністратора")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Необхідні права адміністратора",
+        )
 
 
 def verify_password(plain_password: str, stored_hash: str) -> bool:

@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import Boolean, Column, DateTime, Enum, Integer, JSON, String, Text
+from sqlalchemy import JSON, Boolean, Column, DateTime, Enum, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -23,11 +23,11 @@ class User(Base):
 class SkateInventory(Base):
     __tablename__ = "skate_inventory"
 
-    id = Column(Integer, primary_key=True, index=True)
-    size = Column(String(64), unique=True, index=True, nullable=False)  # e.g., "26", "38_hok"
-    total_stock = Column(Integer, default=0, nullable=False)
-    maintenance_count = Column(Integer, default=0, nullable=False)
-    is_deleted = Column(Boolean, default=False, nullable=False)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    size: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    total_stock: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    maintenance_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     def __init__(self, size: str, total_stock: int = 0, maintenance_count: int = 0, **kwargs):
         super().__init__(**kwargs)
@@ -61,7 +61,8 @@ class QueueItem(Base):
 
     # time
     called_at = Column(DateTime, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now(timezone.utc))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+    returned_at = Column(DateTime, nullable=True)
     duration_minutes: Mapped[int] = mapped_column(Integer, default=60)
     overtime_stopped_at = Column(DateTime, nullable=True)
     session_start: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)

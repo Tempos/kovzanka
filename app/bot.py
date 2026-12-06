@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 from telegram import Bot, KeyboardButton, ReplyKeyboardMarkup, Update
-from telegram.ext import Application, CommandHandler, ContextTypes, filters, MessageHandler
+from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandler, filters
 
 from app.db import SessionLocal
 from app.models import QueueItem, QueueStatus
@@ -43,7 +43,7 @@ async def send_telegram_notification(chat_id: str, text: str):
 def get_main_menu_keyboard():
     keyboard = [
         [KeyboardButton("🎟️ Мої талони"), KeyboardButton("⏱️ Час на льоду")],
-        [KeyboardButton("📱 Оновити номер телефону")]
+        [KeyboardButton("📱 Оновити номер телефону")],
     ]
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 
@@ -69,9 +69,11 @@ async def contact_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     db = SessionLocal()
     try:
-        active_items = db.query(QueueItem).filter(
-            QueueItem.status.in_([QueueStatus.WAITING, QueueStatus.CALLING, QueueStatus.SERVED])
-        ).all()
+        active_items = (
+            db.query(QueueItem)
+            .filter(QueueItem.status.in_([QueueStatus.WAITING, QueueStatus.CALLING, QueueStatus.SERVED]))
+            .all()
+        )
 
         matched_tickets = []
         for item in active_items:
@@ -106,18 +108,28 @@ def _get_friendly_status(status) -> str:
         "ОБСЛУГОВУЄТЬСЯ": "⛸️ На льоду",
         "WAITING": "⏳ Чекає",
         "CALLING": "🔔 Викликається",
-        "SERVED": "⛸️ На льоду"
+        "SERVED": "⛸️ На льоду",
     }.get(raw_status.upper(), raw_status)
 
 
 async def _handle_my_tickets(update: Update, chat_id: str, db):
-    items = db.query(QueueItem).filter(
-        QueueItem.telegram_chat_id == chat_id,
-        QueueItem.status.in_([
-            QueueStatus.WAITING, QueueStatus.CALLING, QueueStatus.SERVED,
-            "ЧЕКАЄ", "ВИКЛИКАЄТЬСЯ", "ОБСЛУГОВУЄТЬСЯ"
-        ])
-    ).all()
+    items = (
+        db.query(QueueItem)
+        .filter(
+            QueueItem.telegram_chat_id == chat_id,
+            QueueItem.status.in_(
+                [
+                    QueueStatus.WAITING,
+                    QueueStatus.CALLING,
+                    QueueStatus.SERVED,
+                    "ЧЕКАЄ",
+                    "ВИКЛИКАЄТЬСЯ",
+                    "ОБСЛУГОВУЄТЬСЯ",
+                ]
+            ),
+        )
+        .all()
+    )
 
     if not items:
         text = "📭 У вас немає активних талонів на даний момент."
@@ -130,7 +142,8 @@ async def _handle_my_tickets(update: Update, chat_id: str, db):
         status_emoji = _get_friendly_status(item.status)
         ticket_url = f"{base_url}/status?ticket={item.ticket_number}"
         response_lines.append(
-            f"• [Талон #{item.ticket_number}]({ticket_url}) — Статус: {status_emoji} (Людей: {item.people_count})")
+            f"• [Талон #{item.ticket_number}]({ticket_url}) — Статус: {status_emoji} (Людей: {item.people_count})"
+        )
 
     await update.message.reply_text("\n".join(response_lines), "Markdown", reply_markup=get_main_menu_keyboard())
 
@@ -149,10 +162,14 @@ def get_dynamic_base_url() -> str:
 
 
 async def _handle_ice_time(update: Update, chat_id: str, db):
-    items = db.query(QueueItem).filter(
-        QueueItem.telegram_chat_id == chat_id,
-        QueueItem.status.in_([QueueStatus.SERVED, "SERVED", "ОБСЛУГОВУЄТЬСЯ"])
-    ).all()
+    items = (
+        db.query(QueueItem)
+        .filter(
+            QueueItem.telegram_chat_id == chat_id,
+            QueueItem.status.in_([QueueStatus.SERVED, "SERVED", "ОБСЛУГОВУЄТЬСЯ"]),
+        )
+        .all()
+    )
 
     if not items:
         text = "⛸️ Зараз у вас немає активних сеансів на льоду."
@@ -240,13 +257,17 @@ async def _process_session_reminders():
     now = datetime.now(timezone.utc)
     db = SessionLocal()
     try:
-        active_served = db.query(QueueItem).filter(
-            QueueItem.status.in_([QueueStatus.SERVED, "SERVED", "ОБСЛУГОВУЄТЬСЯ"]),
-            QueueItem.telegram_chat_id.isnot(None),
-            QueueItem.session_end.isnot(None),
-            QueueItem.overtime_stopped_at.is_(None),
-            QueueItem.reminder_sent.is_(False),
-        ).all()
+        active_served = (
+            db.query(QueueItem)
+            .filter(
+                QueueItem.status.in_([QueueStatus.SERVED, "SERVED", "ОБСЛУГОВУЄТЬСЯ"]),
+                QueueItem.telegram_chat_id.isnot(None),
+                QueueItem.session_end.isnot(None),
+                QueueItem.overtime_stopped_at.is_(None),
+                QueueItem.reminder_sent.is_(False),
+            )
+            .all()
+        )
 
         for item in active_served:
             await try_send_session_reminder(db, item, now)

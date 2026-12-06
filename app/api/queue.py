@@ -11,8 +11,15 @@ from app.bot import send_telegram_notification, try_send_session_reminder
 from app.db import DBSession, get_db
 from app.inventory import revert_unfulfillable_calling_tickets
 from app.models import QueueItem, QueueStatus, User
-from app.schemas import CancelTicketRequest, CreateQueueRequest, ExtendSessionRequest, IssueStatusRequest, \
-    MassExtendRequest, QueueItemResponse, UpdateTicketRequest
+from app.schemas import (
+    CancelTicketRequest,
+    CreateQueueRequest,
+    ExtendSessionRequest,
+    IssueStatusRequest,
+    MassExtendRequest,
+    QueueItemResponse,
+    UpdateTicketRequest,
+)
 from app.ws_manager import manager
 
 router = APIRouter(prefix="/api", tags=["API Endpoints"])
@@ -44,11 +51,7 @@ async def websocket_endpoint(websocket: WebSocket):
 def get_full_queue(db: DBSession):
     active_items = (
         db.query(QueueItem)
-        .filter(QueueItem.status.in_([
-            QueueStatus.WAITING,
-            QueueStatus.CALLING,
-            QueueStatus.SERVED
-        ]))
+        .filter(QueueItem.status.in_([QueueStatus.WAITING, QueueStatus.CALLING, QueueStatus.SERVED]))
         .order_by(QueueItem.ticket_number.asc())  # стабільний порядок: статус квитка не впливає на позицію
         .all()
     )
@@ -166,11 +169,12 @@ async def cancel_ticket_with_reason(item_id: int, payload: CancelTicketRequest, 
         raise HTTPException(status_code=422, detail="Вкажіть причину скасування (мінімум 3 символи)")
 
     item.status = QueueStatus.CANCELLED
+    item.returned_at = None
 
     # Очищаємо попередні мітки [СКАСОВАНО], щоб залишалася лише актуальна причина та оригінальний коментар
     base_comment = item.comment or ""
     if base_comment:
-        base_comment = re.sub(r'\[СКАСОВАНО][^|]*(\|\s*)?', '', base_comment).strip(' |')
+        base_comment = re.sub(r"\[СКАСОВАНО][^|]*(\|\s*)?", "", base_comment).strip(" |")
 
     new_cancellation = f"[СКАСОВАНО] {payload.reason.strip()}"
     item.comment = f"{new_cancellation} | {base_comment}" if base_comment else new_cancellation
@@ -225,8 +229,6 @@ async def update_ticket_issue_status(item_id: int, payload: IssueStatusRequest, 
     return item
 
 
-
-
 @router.post("/queue/{item_id}/remind", dependencies=[Depends(verify_kasa2)])
 async def trigger_session_reminder(item_id: int, db: Session = Depends(get_db)):
     if not (item := db.query(QueueItem).filter(QueueItem.id == item_id).first()):
@@ -246,6 +248,7 @@ async def revert_ticket_status(item_id: int, db: Session = Depends(get_db)):
     # Step backward through the workflow states
     if ticket.status == QueueStatus.RETURNED:
         ticket.status = QueueStatus.SERVED
+        ticket.returned_at = None
     elif ticket.status == QueueStatus.SERVED:
         ticket.status = QueueStatus.CALLING
         ticket.called_at = datetime.now(timezone.utc)
@@ -273,7 +276,7 @@ async def revert_ticket_status(item_id: int, db: Session = Depends(get_db)):
     return ticket
 
 
-@router.patch("/queue/{item_id}/status", response_model=QueueItemResponse)
+@router.patch("/queue/{item_id}/status", response_model=QueueItemResponse, dependencies=[Depends(verify_kasa2)])
 async def update_status(item_id: int, status: QueueStatus, db: DBSession):
     if not (item := db.get(QueueItem, item_id)):
         raise HTTPException(status_code=404, detail="Запис не знайдено")
@@ -287,6 +290,7 @@ async def update_status(item_id: int, status: QueueStatus, db: DBSession):
 
     was_not_served = str(old_status) not in [str(QueueStatus.SERVED), "SERVED", "ОБСЛУГОВУЄТЬСЯ"]
     is_now_served = str(status) in [str(QueueStatus.SERVED), "SERVED", "ОБСЛУГОВУЄТЬСЯ"]
+    is_now_returned = str(status) in [str(QueueStatus.RETURNED), "RETURNED", "ПОВЕРНЕНО"]
 
     if is_calling and not item.called_at:
         item.called_at = now
@@ -297,6 +301,9 @@ async def update_status(item_id: int, status: QueueStatus, db: DBSession):
         item.overtime_stopped_at = None
         # 5m entry lacing + skating duration + 5m exit unlacing buffer
         item.session_end = now + timedelta(minutes=LACING_TIME + duration + LACING_TIME)
+
+    if is_now_returned and not item.returned_at:
+        item.returned_at = now
 
     db.commit()
 
@@ -310,7 +317,7 @@ async def update_status(item_id: int, status: QueueStatus, db: DBSession):
             await send_telegram_notification(
                 str(item.telegram_chat_id),
                 f"🎟️ Шановний гість! Ваш талон **#{item.ticket_number}** викликається на видачу ковзанів."
-                f" Будь ласка, підійдіть до стійки видачі протягом 5 хвилин!"
+                f" Будь ласка, підійдіть до стійки видачі протягом 5 хвилин!",
             )
         except Exception as e:
             print(f"[ERROR] Failed to send Telegram notification: {e}")
@@ -397,12 +404,15 @@ async def mass_extend_sessions(payload: MassExtendRequest, db: Session = Depends
     now = datetime.now(timezone.utc)
     updated_count = 0
 
-    active_items = db.query(QueueItem).filter(
-        QueueItem.status.in_([
-            QueueStatus.CALLING, "CALLING", "ВИКЛИКАЄТЬСЯ",
-            QueueStatus.SERVED, "SERVED", "ОБСЛУГОВУЄТЬСЯ"
-        ])
-    ).all()
+    active_items = (
+        db.query(QueueItem)
+        .filter(
+            QueueItem.status.in_(
+                [QueueStatus.CALLING, "CALLING", "ВИКЛИКАЄТЬСЯ", QueueStatus.SERVED, "SERVED", "ОБСЛУГОВУЄТЬСЯ"]
+            )
+        )
+        .all()
+    )
     for item in active_items:
         if str(item.status) in [str(QueueStatus.CALLING), "CALLING", "ВИКЛИКАЄТЬСЯ"]:
             item.called_at = (item.called_at + timedelta(minutes=minutes_to_add)) if item.called_at else now

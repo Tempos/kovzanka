@@ -10,18 +10,19 @@ from app.inventory import init_inventory_db
 from app.models import User
 
 load_dotenv()
-from fastapi.staticfiles import StaticFiles
+import os
 
-from app.db import engine, SessionLocal
-from app.models import Base
-from slowapi import _rate_limit_exceeded_handler
-from slowapi.errors import RateLimitExceeded
-from app.limiter import limiter
 from fastapi import Cookie, FastAPI, HTTPException, Request
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import RedirectResponse
-import os
+from fastapi.staticfiles import StaticFiles
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+
+from app.db import SessionLocal, engine
+from app.limiter import limiter
+from app.models import Base
 
 
 def ensure_columns():
@@ -58,6 +59,11 @@ def ensure_columns():
                 default_sql = "BOOLEAN NOT NULL DEFAULT 0" if not is_mysql else "TINYINT(1) NOT NULL DEFAULT 0"
                 conn.execute(text(f"ALTER TABLE queue ADD COLUMN reminder_sent {default_sql};"))
                 print("[DB MIGRATION] Додано колонку reminder_sent до таблиці queue.")
+
+            if "returned_at" not in queue_cols:
+                dt_sql = "DATETIME" if not is_mysql else "DATETIME(6)"
+                conn.execute(text(f"ALTER TABLE queue ADD COLUMN returned_at {dt_sql} DEFAULT NULL;"))
+                print("[DB MIGRATION] Додано колонку returned_at до таблиці queue.")
 
             if is_mysql and (phone_col := queue_cols.get("phone")):
                 is_nullable = (

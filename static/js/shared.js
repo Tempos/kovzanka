@@ -376,3 +376,51 @@ if (typeof window !== "undefined") {
     window.addEventListener("resize", applyDeviceClass, {passive: true})
     window.addEventListener("orientationchange", applyDeviceClass, {passive: true})
 }
+
+// --- PAGINATION HELPERS ---
+function getTotalPages(totalItems, pageSize = 10) {
+    const total = Number(totalItems) || 0
+    const size = Number(pageSize) || 10
+    return Math.max(1, Math.ceil(total / size))
+}
+
+function clampPage(page, totalPages) {
+    const total = Math.max(1, Number(totalPages) || 1)
+    return Math.min(Math.max(1, Number(page) || 1), total)
+}
+
+function getPageSlice(items, page, pageSize = 10) {
+    const list = Array.isArray(items) ? items : []
+    const size = Number(pageSize) || 10
+    const totalPages = getTotalPages(list.length, size)
+    const current = clampPage(page, totalPages)
+    const start = (current - 1) * size
+    return list.slice(start, start + size)
+}
+
+function getPageRangeLabel(totalItems, page, pageSize = 10) {
+    const total = Number(totalItems) || 0
+    if (total === 0) return "0 із 0"
+    const size = Number(pageSize) || 10
+    const totalPages = getTotalPages(total, size)
+    const current = clampPage(page, totalPages)
+    const from = (current - 1) * size + 1
+    const to = Math.min(total, current * size)
+    return `${from}–${to} із ${total}`
+}
+
+function getVisiblePages(currentPage, totalPages, maxButtons = 7) {
+    const total = Math.max(1, Number(totalPages) || 1)
+    const current = clampPage(currentPage, total)
+    if (total <= maxButtons) {
+        return Array.from({length: total}, (_, i) => i + 1)
+    }
+    const pages = [1]
+    const left = Math.max(2, current - 1)
+    const right = Math.min(total - 1, current + 1)
+    if (left > 2) pages.push("...")
+    for (let p = left; p <= right; p++) pages.push(p)
+    if (right < total - 1) pages.push("...")
+    pages.push(total)
+    return pages
+}
