@@ -51,7 +51,7 @@ async def update_inventory_item(payload: InventoryUpdatePayload, db: Session = D
     active_skaters = db.query(QueueItem).filter(
         QueueItem.status.in_([QueueStatus.WAITING, QueueStatus.CALLING, QueueStatus.SERVED])
     ).all()
-    db_inventory_all = db.query(SkateInventory).filter(SkateInventory.is_deleted == False).all()
+    db_inventory_all = db.query(SkateInventory).filter(~SkateInventory.is_deleted).all()
     live_inventory = calculate_live_inventory(active_skaters, db_inventory_all)
 
     in_use = 0
@@ -83,7 +83,7 @@ def get_inventory_status(request: Request, db: Session = Depends(get_db), admin_
         QueueItem.status.in_([QueueStatus.WAITING, QueueStatus.CALLING, QueueStatus.SERVED])
     ).all()
 
-    db_inventory = db.query(SkateInventory).filter(SkateInventory.is_deleted == False).all()
+    db_inventory = db.query(SkateInventory).filter(~SkateInventory.is_deleted).all()
     live_inventory = calculate_live_inventory(active_skaters, db_inventory)
     for item in db_inventory:
         if item.size not in live_inventory:

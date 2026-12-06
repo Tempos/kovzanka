@@ -10,18 +10,19 @@ from app.inventory import init_inventory_db
 from app.models import User
 
 load_dotenv()
-from fastapi.staticfiles import StaticFiles
+import os
 
-from app.db import engine, SessionLocal
-from app.models import Base
-from slowapi import _rate_limit_exceeded_handler
-from slowapi.errors import RateLimitExceeded
-from app.limiter import limiter
 from fastapi import Cookie, FastAPI, HTTPException, Request
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import RedirectResponse
-import os
+from fastapi.staticfiles import StaticFiles
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+
+from app.db import SessionLocal, engine
+from app.limiter import limiter
+from app.models import Base
 
 
 def ensure_columns():

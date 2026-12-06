@@ -11,8 +11,15 @@ from app.bot import send_telegram_notification, try_send_session_reminder
 from app.db import DBSession, get_db
 from app.inventory import revert_unfulfillable_calling_tickets
 from app.models import QueueItem, QueueStatus, User
-from app.schemas import CancelTicketRequest, CreateQueueRequest, ExtendSessionRequest, IssueStatusRequest, \
-    MassExtendRequest, QueueItemResponse, UpdateTicketRequest
+from app.schemas import (
+    CancelTicketRequest,
+    CreateQueueRequest,
+    ExtendSessionRequest,
+    IssueStatusRequest,
+    MassExtendRequest,
+    QueueItemResponse,
+    UpdateTicketRequest,
+)
 from app.ws_manager import manager
 
 router = APIRouter(prefix="/api", tags=["API Endpoints"])
@@ -44,11 +51,7 @@ async def websocket_endpoint(websocket: WebSocket):
 def get_full_queue(db: DBSession):
     active_items = (
         db.query(QueueItem)
-        .filter(QueueItem.status.in_([
-            QueueStatus.WAITING,
-            QueueStatus.CALLING,
-            QueueStatus.SERVED
-        ]))
+        .filter(QueueItem.status.in_([QueueStatus.WAITING, QueueStatus.CALLING, QueueStatus.SERVED]))
         .order_by(QueueItem.ticket_number.asc())  # стабільний порядок: статус квитка не впливає на позицію
         .all()
     )
@@ -170,7 +173,7 @@ async def cancel_ticket_with_reason(item_id: int, payload: CancelTicketRequest, 
     # Очищаємо попередні мітки [СКАСОВАНО], щоб залишалася лише актуальна причина та оригінальний коментар
     base_comment = item.comment or ""
     if base_comment:
-        base_comment = re.sub(r'\[СКАСОВАНО][^|]*(\|\s*)?', '', base_comment).strip(' |')
+        base_comment = re.sub(r"\[СКАСОВАНО][^|]*(\|\s*)?", "", base_comment).strip(" |")
 
     new_cancellation = f"[СКАСОВАНО] {payload.reason.strip()}"
     item.comment = f"{new_cancellation} | {base_comment}" if base_comment else new_cancellation
@@ -313,7 +316,7 @@ async def update_status(item_id: int, status: QueueStatus, db: DBSession):
             await send_telegram_notification(
                 str(item.telegram_chat_id),
                 f"🎟️ Шановний гість! Ваш талон **#{item.ticket_number}** викликається на видачу ковзанів."
-                f" Будь ласка, підійдіть до стійки видачі протягом 5 хвилин!"
+                f" Будь ласка, підійдіть до стійки видачі протягом 5 хвилин!",
             )
         except Exception as e:
             print(f"[ERROR] Failed to send Telegram notification: {e}")
@@ -400,12 +403,15 @@ async def mass_extend_sessions(payload: MassExtendRequest, db: Session = Depends
     now = datetime.now(timezone.utc)
     updated_count = 0
 
-    active_items = db.query(QueueItem).filter(
-        QueueItem.status.in_([
-            QueueStatus.CALLING, "CALLING", "ВИКЛИКАЄТЬСЯ",
-            QueueStatus.SERVED, "SERVED", "ОБСЛУГОВУЄТЬСЯ"
-        ])
-    ).all()
+    active_items = (
+        db.query(QueueItem)
+        .filter(
+            QueueItem.status.in_(
+                [QueueStatus.CALLING, "CALLING", "ВИКЛИКАЄТЬСЯ", QueueStatus.SERVED, "SERVED", "ОБСЛУГОВУЄТЬСЯ"]
+            )
+        )
+        .all()
+    )
     for item in active_items:
         if str(item.status) in [str(QueueStatus.CALLING), "CALLING", "ВИКЛИКАЄТЬСЯ"]:
             item.called_at = (item.called_at + timedelta(minutes=minutes_to_add)) if item.called_at else now

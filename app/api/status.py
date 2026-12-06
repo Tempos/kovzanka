@@ -14,11 +14,7 @@ def get_user_status(tracking_token: str, db: DBSession):
     if not (item := db.query(QueueItem).filter(QueueItem.tracking_token == tracking_token).first()):
         raise HTTPException(status_code=404, detail="Запис не знайдено")
 
-    position = (
-        db.query(QueueItem)
-        .filter(QueueItem.status == QueueStatus.WAITING, QueueItem.id < item.id)
-        .count()
-    )
+    position = db.query(QueueItem).filter(QueueItem.status == QueueStatus.WAITING, QueueItem.id < item.id).count()
 
     estimated_wait = _calculate_ticket_wait_time(item, db, position)
 
@@ -39,11 +35,7 @@ def get_user_status_by_ticket(ticket: int, db: DBSession):
 
     position = 0
     if item.status == QueueStatus.WAITING:
-        position = (
-            db.query(QueueItem)
-            .filter(QueueItem.status == QueueStatus.WAITING, QueueItem.id < item.id)
-            .count()
-        )
+        position = db.query(QueueItem).filter(QueueItem.status == QueueStatus.WAITING, QueueItem.id < item.id).count()
 
     estimated_wait = _calculate_ticket_wait_time(item, db, position)
 
@@ -59,16 +51,16 @@ def get_user_status_by_ticket(ticket: int, db: DBSession):
 
 def _calculate_ticket_wait_time(item: QueueItem, db: Session, position: int) -> int:
     """Calculates wait time considering both queue position and inventory session end times."""
-    active_skaters = db.query(QueueItem).filter(QueueItem.status.in_([
-        QueueStatus.WAITING,
-        QueueStatus.CALLING,
-        QueueStatus.SERVED
-    ])).all()
+    active_skaters = (
+        db.query(QueueItem)
+        .filter(QueueItem.status.in_([QueueStatus.WAITING, QueueStatus.CALLING, QueueStatus.SERVED]))
+        .all()
+    )
     db_inventory = db.query(SkateInventory).all()
     live_inventory = calculate_live_inventory(active_skaters, db_inventory)
 
     max_wait = position * 5
-    for raw_size in (item.shoe_sizes or []):
+    for raw_size in item.shoe_sizes or []:
         size_key = str(raw_size)
         if size_key not in live_inventory:
             candidate = f"{size_key} (фігурні)"

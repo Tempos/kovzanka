@@ -22,8 +22,8 @@ ACTIVE_STATUSES = {
     QueueStatus.SERVED,
 }
 
-# Non-cancelled tickets represent real skate demand; cancelled tickets are tracked
-# separately as a potential drop-off / friction signal.
+# Non-canceled tickets represent real skate demand;
+# canceled tickets are tracked separately as a potential drop-off / friction signal.
 DEMAND_STATUSES = {
     QueueStatus.WAITING,
     QueueStatus.CALLING,
@@ -195,7 +195,7 @@ def _build_size_analysis(
 
     for item in items:
         wait_min = _wait_to_ice_minutes(item)
-        for raw_sz in (item.shoe_sizes or []):
+        for raw_sz in item.shoe_sizes or []:
             s_str = str(raw_sz).strip()
             if not s_str:
                 continue
@@ -252,26 +252,28 @@ def _build_size_analysis(
             priority = "idle"
             priority_label = "Без попиту"
 
-        rows.append({
-            "group_key": g_key,
-            "size": label,
-            "demand_count": demand_count,
-            "total_stock": total_stock,
-            "maintenance_count": maintenance_count,
-            "maintenance_share": maintenance_share,
-            "usable_stock": usable_stock,
-            "available": available,
-            "in_use": in_use,
-            "overdue_pairs": overdue_pairs,
-            "waiting_count": waiting_count,
-            "cancelled_count": cancelled_count,
-            "period_deficit": period_deficit,
-            "load_ratio": load_ratio,
-            "queue_shortage": queue_shortage,
-            "avg_wait_minutes": avg_wait,
-            "priority": priority,
-            "priority_label": priority_label,
-        })
+        rows.append(
+            {
+                "group_key": g_key,
+                "size": label,
+                "demand_count": demand_count,
+                "total_stock": total_stock,
+                "maintenance_count": maintenance_count,
+                "maintenance_share": maintenance_share,
+                "usable_stock": usable_stock,
+                "available": available,
+                "in_use": in_use,
+                "overdue_pairs": overdue_pairs,
+                "waiting_count": waiting_count,
+                "cancelled_count": cancelled_count,
+                "period_deficit": period_deficit,
+                "load_ratio": load_ratio,
+                "queue_shortage": queue_shortage,
+                "avg_wait_minutes": avg_wait,
+                "priority": priority,
+                "priority_label": priority_label,
+            }
+        )
 
     priority_rank = {"high": 0, "medium": 1, "ok": 2, "idle": 3}
     rows.sort(
@@ -294,10 +296,7 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
 
     all_items = db.query(QueueItem).all()
     if start_dt is not None:
-        items = [
-            item for item in all_items
-            if (_as_kyiv(item.created_at) or now_kyiv) >= start_dt
-        ]
+        items = [item for item in all_items if (_as_kyiv(item.created_at) or now_kyiv) >= start_dt]
     else:
         items = all_items
 
@@ -320,19 +319,13 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
         else 0
     )
 
-    inventory_rows = (
-        db.query(SkateInventory)
-        .filter(SkateInventory.is_deleted.is_(False))
-        .all()
-    )
+    inventory_rows = db.query(SkateInventory).filter(SkateInventory.is_deleted.is_(False)).all()
     total_stock = sum(row.total_stock or 0 for row in inventory_rows)
     total_maintenance = sum(row.maintenance_count or 0 for row in inventory_rows)
 
     series = []
     if period == "today":
-        by_hour: dict[str, dict[str, int]] = {
-            f"{h:02d}:00": {"tickets": 0, "guests": 0} for h in range(8, 23)
-        }
+        by_hour: dict[str, dict[str, int]] = {f"{h:02d}:00": {"tickets": 0, "guests": 0} for h in range(8, 23)}
         for item in items:
             kyiv_dt = _as_kyiv(item.created_at)
             if kyiv_dt is None:
@@ -364,11 +357,13 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
         for day_key in sorted(by_day.keys()):
             parts = day_key.split("-")
             short_label = f"{parts[2]}.{parts[1]}" if len(parts) == 3 else day_key
-            series.append({
-                "label": short_label,
-                "tickets": by_day[day_key]["tickets"],
-                "guests": by_day[day_key]["guests"],
-            })
+            series.append(
+                {
+                    "label": short_label,
+                    "tickets": by_day[day_key]["tickets"],
+                    "guests": by_day[day_key]["guests"],
+                }
+            )
 
     figure_pairs = 0
     hockey_pairs = 0
@@ -378,7 +373,7 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
     for item in items:
         dur_label = f"{item.duration_minutes or 60} хв"
         duration_counter[dur_label] += 1
-        for sz in (item.shoe_sizes or []):
+        for sz in item.shoe_sizes or []:
             s_str = str(sz).strip()
             if not s_str:
                 continue
@@ -400,21 +395,14 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
             "value": count,
             "color": duration_palette[idx % len(duration_palette)],
         }
-        for idx, (label, count) in enumerate(
-            sorted(duration_counter.items(), key=lambda x: (-x[1], x[0]))
-        )
+        for idx, (label, count) in enumerate(sorted(duration_counter.items(), key=lambda x: (-x[1], x[0])))
     ]
 
-    top_sizes = [
-        {"size": sz, "count": cnt}
-        for sz, cnt in size_counter.most_common(10)
-    ]
+    top_sizes = [{"size": sz, "count": cnt} for sz, cnt in size_counter.most_common(10)]
 
     overdue_items = [item for item in items if _is_overdue(item, now_utc)]
     overdue_count = len(overdue_items)
-    overdue_guests = sum(
-        item.people_count or len(item.shoe_sizes or []) for item in overdue_items
-    )
+    overdue_guests = sum(item.people_count or len(item.shoe_sizes or []) for item in overdue_items)
 
     wait_to_ice_mins: list[float] = []
     wait_to_call_mins: list[float] = []
@@ -473,7 +461,7 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
     all_overdue_items = [item for item in all_active_items if _is_overdue(item, now_utc)]
     overdue_pairs_by_key: Counter[str] = Counter()
     for item in all_overdue_items:
-        for raw_sz in (item.shoe_sizes or []):
+        for raw_sz in item.shoe_sizes or []:
             s_str = str(raw_sz).strip()
             if not s_str:
                 continue
@@ -481,9 +469,7 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
             overdue_pairs_by_key[resolved_key] += 1
 
     usable_stock = max(0, total_stock - total_maintenance)
-    live_available_stock = sum(
-        max(0, int(inv.get("available", 0))) for inv in live_inventory.values()
-    )
+    live_available_stock = sum(max(0, int(inv.get("available", 0))) for inv in live_inventory.values())
     maintenance_rate = round((total_maintenance / total_stock) * 100, 1) if total_stock > 0 else 0.0
 
     unmatched_sizes: list[str] = []
@@ -506,12 +492,14 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
 
         if in_use > 0 and sz not in seen_busy_sizes:
             seen_busy_sizes.add(sz)
-            busy_sizes.append({
-                "size": sz,
-                "in_use": in_use,
-                "overdue_pairs": overdue_pairs,
-                "available": live_available,
-            })
+            busy_sizes.append(
+                {
+                    "size": sz,
+                    "in_use": in_use,
+                    "overdue_pairs": overdue_pairs,
+                    "available": live_available,
+                }
+            )
 
     unmatched_sizes.sort()
     busy_sizes.sort(key=lambda x: (-x["overdue_pairs"], -x["in_use"], x["size"]))
@@ -519,8 +507,7 @@ def build_statistics(db: Session, period: PeriodKey = "today") -> dict:
     size_analysis = _build_size_analysis(items, inventory_rows, live_inventory, overdue_pairs_by_key)
 
     tickets_list = [
-        _serialize_ticket_row(item, now_utc)
-        for item in sorted(items, key=lambda x: x.ticket_number, reverse=True)
+        _serialize_ticket_row(item, now_utc) for item in sorted(items, key=lambda x: x.ticket_number, reverse=True)
     ]
 
     return {
