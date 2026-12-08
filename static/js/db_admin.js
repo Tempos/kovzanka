@@ -11,6 +11,7 @@ function dbAdmin() {
         totalPages: 1,
         search: '',
         loading: false,
+        rowsRequestSeq: 0,
         editingRow: null,
         editingPk: null,
         editForm: {},
@@ -83,12 +84,31 @@ function dbAdmin() {
 
         async loadRows() {
             if (!this.activeTable || this.isCustomQueryResult) return;
+            const reqSeq = ++this.rowsRequestSeq;
+            const reqTable = this.activeTable.name;
+            const reqSearch = this.search;
             this.loading = true;
             try {
-                const params = new URLSearchParams({page: this.page, limit: this.limit, search: this.search});
-                const res = await fetch(`/api/db/tables/${this.activeTable.name}/rows?${params}`, {credentials: 'same-origin'});
+                const params = new URLSearchParams({page: this.page, limit: this.limit, search: reqSearch});
+                const res = await fetch(`/api/db/tables/${encodeURIComponent(reqTable)}/rows?${params}`, {credentials: 'same-origin'});
+                if (
+                    reqSeq !== this.rowsRequestSeq ||
+                    this.isCustomQueryResult ||
+                    this.activeTable?.name !== reqTable ||
+                    this.search !== reqSearch
+                ) {
+                    return;
+                }
                 if (res.ok) {
                     const data = await res.json();
+                    if (
+                        reqSeq !== this.rowsRequestSeq ||
+                        this.isCustomQueryResult ||
+                        this.activeTable?.name !== reqTable ||
+                        this.search !== reqSearch
+                    ) {
+                        return;
+                    }
                     this.rows = data.rows;
                     this.totalRows = data.total;
                     this.totalPages = data.pages || getTotalPages(this.totalRows, this.limit);
@@ -97,8 +117,14 @@ function dbAdmin() {
                     this.notify(err.detail || 'Помилка завантаження', 'error');
                 }
             } catch (e) {
-                this.notify(`Помилка мережі: ${e.message}`, 'error');
-            } finally {this.loading = false;}
+                if (reqSeq === this.rowsRequestSeq) {
+                    this.notify(`Помилка мережі: ${e.message}`, 'error');
+                }
+            } finally {
+                if (reqSeq === this.rowsRequestSeq) {
+                    this.loading = false;
+                }
+            }
         },
 
         async runSql() {
@@ -116,6 +142,7 @@ function dbAdmin() {
                 if (!res.ok) {
                     this.notify(data.detail || 'Помилка виконання SQL', 'error');
                 } else if (data.kind === 'rows') {
+                    this.rowsRequestSeq++;
                     this.isCustomQueryResult = true;
                     this.activeTable = {name: 'SQL результат', columns: data.columns || []};
                     this.rows = data.rows || [];
@@ -139,6 +166,18 @@ function dbAdmin() {
         getRowPk(row) {
             const pkCol = this.activeTable?.columns.find(c => c.primary_key);
             return pkCol ? row[pkCol.name] : JSON.stringify(row);
+        },
+
+        decodeEscapedUnicode(str) {
+            if (typeof str !== 'string' || !str.includes('\\u')) return str;
+            return str.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+        },
+
+        formatCellDisplay(val) {
+            if (val === null || val === undefined) return '';
+            if (Array.isArray(val)) {return val.map(item => this.formatCellDisplay(item)).join(', ');}
+            if (typeof val === 'object') {return this.decodeEscapedUnicode(JSON.stringify(val));}
+            return this.decodeEscapedUnicode(String(val));
         },
 
         formatForInput(val) {

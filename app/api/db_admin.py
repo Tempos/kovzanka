@@ -1,5 +1,7 @@
+import asyncio
 import enum
 import json
+import re
 from datetime import date, datetime
 from typing import Any
 
@@ -19,12 +21,12 @@ from sqlalchemy import (
     update,
 )
 from sqlalchemy import Enum as SAEnum
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.api.auth import verify_admin
+from app.api.auth import get_password_hash, verify_admin
 from app.db import get_db
-from app.models import Base
+from app.models import Base, QueueItem, QueueStatus
 from app.schemas import SqlQueryRequest
 from app.ws_manager import manager
 
@@ -33,6 +35,128 @@ router = APIRouter(
     tags=["DB Admin"],
     dependencies=[Depends(verify_admin)],
 )
+
+MAX_SQL_ROWS = 500
+
+_main_loop: asyncio.AbstractEventLoop | None = None
+
+_WRITE_KEYWORD_RE = re.compile(
+    r"\b(INSERT|UPDATE|DELETE|MERGE|REPLACE|UPSERT|CREATE|ALTER|DROP|TRUNCATE|GRANT|REVOKE|ATTACH|DETACH|VACUUM|REINDEX)\b",
+    re.IGNORECASE,
+)
+_PRAGMA_ASSIGNMENT_RE = re.compile(r"^\s*PRAGMA\s+[A-Za-z0-9_.]+\s*=", re.IGNORECASE)
+_SALTED_HASH_RE = re.compile(r"^[0-9a-f]{32}\$[0-9a-f]{64}$", re.IGNORECASE)
+
+
+def set_event_loop(loop: asyncio.AbstractEventLoop | None) -> None:
+    global _main_loop
+    _main_loop = loop
+
+
+def _schedule_broadcast(event: str) -> None:
+    try:
+        running_loop = asyncio.get_running_loop()
+        running_loop.create_task(manager.broadcast(event))
+        return
+    except RuntimeError:
+        pass
+
+    loop = _main_loop
+    if loop is not None and not loop.is_closed():
+        asyncio.run_coroutine_threadsafe(manager.broadcast(event), loop)
+
+
+def _broadcast_for_target(target: str) -> None:
+    lowered = target.lower()
+    if "queue" in lowered:
+        _schedule_broadcast("QUEUE_UPDATED")
+    if "skate_inventory" in lowered:
+        _schedule_broadcast("INVENTORY_UPDATED")
+
+
+def _strip_sql_comments_and_literals(sql: str) -> str:
+    no_block = re.sub(r"/\*.*?\*/", " ", sql, flags=re.DOTALL)
+    no_line = re.sub(r"--[^\r\n]*", " ", no_block)
+    no_single = re.sub(r"'(?:''|\\.|[^'])*'", "''", no_line)
+    no_double = re.sub(r'"(?:""|\\.|[^"])*"', '""', no_single)
+    return no_double
+
+
+def _is_read_only_safe(sql: str) -> bool:
+    cleaned = _strip_sql_comments_and_literals(sql).strip().rstrip(";").strip()
+    if not cleaned or ";" in cleaned or _PRAGMA_ASSIGNMENT_RE.match(cleaned):
+        return False
+
+    leading_match = re.match(r"^\(?\s*([A-Za-z]+)", cleaned)
+    if not leading_match:
+        return False
+    if leading_match.group(1).upper() not in ("SELECT", "WITH", "SHOW", "DESCRIBE", "EXPLAIN", "PRAGMA"):
+        return False
+
+    return not _WRITE_KEYWORD_RE.search(cleaned)
+
+
+def _is_write_statement(sql: str) -> bool:
+    cleaned = _strip_sql_comments_and_literals(sql).strip()
+    if not cleaned:
+        return False
+    return bool(_PRAGMA_ASSIGNMENT_RE.match(cleaned) or _WRITE_KEYWORD_RE.search(cleaned))
+
+
+def _enum_values(col) -> list[Any] | None:
+    if isinstance(col.type, SAEnum) and col.type.enum_class is not None:
+        return [m.value for m in col.type.enum_class]
+    return None
+
+
+def _count_skates_in_use(db: Session, size_label: str | None) -> int:
+    if not size_label:
+        return 0
+    target_size = size_label.strip()
+    active_items = (
+        db.query(QueueItem)
+        .filter(QueueItem.status.in_([QueueStatus.WAITING, QueueStatus.CALLING, QueueStatus.SERVED]))
+        .all()
+    )
+    in_use = 0
+    for item in active_items:
+        sizes = item.shoe_sizes or []
+        if isinstance(sizes, str):
+            try:
+                sizes = json.loads(sizes)
+            except Exception:
+                sizes = [sizes]
+        in_use += sum(1 for s in sizes if str(s).strip() == target_size)
+    return in_use
+
+
+def _validate_inventory_updates(db: Session, table: Table, pk_col, pk_val: Any, updates: dict[str, Any]) -> None:
+    if "total_stock" not in updates and "maintenance_count" not in updates:
+        return
+
+    current_row = db.execute(select(table).where(pk_col == pk_val)).mappings().first()
+    if current_row is None:
+        raise HTTPException(status_code=404, detail="Рядок не знайдено")
+
+    raw_stock = updates.get("total_stock", current_row.get("total_stock", 0))
+    raw_maint = updates.get("maintenance_count", current_row.get("maintenance_count", 0))
+    if raw_stock is None or raw_maint is None:
+        raise HTTPException(status_code=422, detail="total_stock та maintenance_count не можуть бути порожніми")
+
+    total_stock = int(raw_stock)
+    maintenance_count = int(raw_maint)
+
+    if total_stock < 0 or maintenance_count < 0:
+        raise HTTPException(status_code=422, detail="Кількість ковзанів не може бути від'ємною")
+    if maintenance_count > total_stock:
+        raise HTTPException(status_code=422, detail="Кількість на обслуговуванні не може перевищувати загальний запас")
+
+    in_use = _count_skates_in_use(db, current_row.get("size"))
+    if total_stock < in_use:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Загальний запас ({total_stock}) не може бути меншим за кількість ковзанів у використанні ({in_use})",
+        )
 
 
 def _get_table(table_name: str) -> Table:
@@ -57,8 +181,6 @@ def _coerce_value(col, val: Any) -> Any:
         return None
 
     col_type = col.type
-
-    # SQLAlchemy Enum (e.g., QueueStatus)
     if isinstance(col_type, SAEnum):
         enum_cls = col_type.enum_class
         if enum_cls is not None:
@@ -70,7 +192,6 @@ def _coerce_value(col, val: Any) -> Any:
             raise HTTPException(status_code=422, detail=f"Недопустиме значення enum для '{col.name}': {val}")
         return str(val)
 
-    # JSON column (e.g., queue.shoe_sizes)
     if isinstance(col_type, JSON):
         if isinstance(val, (list, dict)):
             return val
@@ -102,7 +223,6 @@ def _coerce_value(col, val: Any) -> Any:
                 if lowered in ("false", "0", "no", "off"):
                     return False
             raise ValueError(f"Cannot parse boolean from {val!r}")
-
         if py_type is int:
             return int(val)
         if py_type is float:
@@ -138,33 +258,24 @@ def _serialize_row(row_mapping) -> dict[str, Any]:
     return {k: _serialize_cell(v) for k, v in row_mapping.items()}
 
 
-async def _notify_if_needed(table_name: str):
-    if table_name == "queue":
-        await manager.broadcast("QUEUE_UPDATED")
-
-
 @router.get("/tables")
 def list_tables(db: Session = Depends(get_db)):
     result = []
     for name, table in sorted(Base.metadata.tables.items()):
         count = db.execute(select(func.count()).select_from(table)).scalar() or 0
         pk_cols = {c.name for c in table.primary_key.columns}
-        columns = []
-        for col in table.columns:
-            enum_values = None
-            if isinstance(col.type, SAEnum) and col.type.enum_class is not None:
-                enum_values = [m.value for m in col.type.enum_class]
-            columns.append(
-                {
-                    "name": col.name,
-                    "type": str(col.type),
-                    "primary_key": col.name in pk_cols,
-                    "nullable": col.nullable,
-                    "enum_values": enum_values,
-                    "is_json": isinstance(col.type, JSON),
-                    "is_bool": isinstance(col.type, Boolean),
-                }
-            )
+        columns = [
+            {
+                "name": col.name,
+                "type": str(col.type),
+                "primary_key": col.name in pk_cols,
+                "nullable": col.nullable,
+                "enum_values": _enum_values(col),
+                "is_json": isinstance(col.type, JSON),
+                "is_bool": isinstance(col.type, Boolean),
+            }
+            for col in table.columns
+        ]
         result.append({"name": name, "row_count": count, "columns": columns})
 
     return {
@@ -191,16 +302,12 @@ def get_rows(
         filters = []
         for col in table.columns:
             if isinstance(col.type, SAEnum) and col.type.enum_class is not None:
-                # Match against enum member values (e.g. "ЧЕКАЄ") and names (e.g. "WAITING")
                 matching_members = [
                     m
                     for m in col.type.enum_class
                     if term.lower() in str(m.value).lower() or term.lower() in str(m.name).lower()
                 ]
-                if matching_members:
-                    filters.append(col.in_(matching_members))
-                else:
-                    filters.append(cast(col, String).ilike(pattern))
+                filters.append(col.in_(matching_members) if matching_members else cast(col, String).ilike(pattern))
             else:
                 filters.append(cast(col, String).ilike(pattern))
 
@@ -224,7 +331,7 @@ def get_rows(
 
 
 @router.patch("/tables/{table_name}/rows/{row_id}")
-async def update_row(
+def update_row(
     table_name: str,
     row_id: str,
     payload: dict[str, Any],
@@ -243,19 +350,44 @@ async def update_row(
             continue
         updates[col_name] = _coerce_value(col, raw_val)
 
+    if table_name == "queue" and "shoe_sizes" in updates and "people_count" in table.columns:
+        shoe_sizes = updates["shoe_sizes"]
+        if isinstance(shoe_sizes, list) and "people_count" not in updates:
+            updates["people_count"] = len(shoe_sizes)
+
+    if table_name == "skate_inventory":
+        _validate_inventory_updates(db, table, pk_col, pk_val, updates)
+
+    if table_name == "users" and "password" in updates:
+        raw_pwd = updates["password"]
+        if raw_pwd is None or not str(raw_pwd):
+            raise HTTPException(status_code=422, detail="Пароль не може бути порожнім")
+        if not _SALTED_HASH_RE.match(str(raw_pwd)):
+            updates["password"] = get_password_hash(str(raw_pwd))
+
     if not updates:
         return {"status": "no_changes"}
 
-    res = db.execute(update(table).where(pk_col == pk_val).values(**updates))
-    if res.rowcount == 0:
-        raise HTTPException(status_code=404, detail="Рядок не знайдено")
-    db.commit()
-    await _notify_if_needed(table_name)
+    try:
+        res = db.execute(update(table).where(pk_col == pk_val).values(**updates))
+        if res.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Рядок не знайдено")
+        db.commit()
+    except HTTPException:
+        raise
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=f"Помилка цілісності даних: {exc.orig or exc}")
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=f"Помилка оновлення рядка: {exc.orig or exc}")
+
+    _broadcast_for_target(table_name)
     return {"status": "updated"}
 
 
 @router.delete("/tables/{table_name}/rows/{row_id}")
-async def delete_row(
+def delete_row(
     table_name: str,
     row_id: str,
     db: Session = Depends(get_db),
@@ -265,7 +397,10 @@ async def delete_row(
     pk_val = _coerce_value(pk_col, row_id)
 
     try:
-        res = db.execute(delete(table).where(pk_col == pk_val))
+        if table_name == "skate_inventory" and "is_deleted" in table.columns:
+            res = db.execute(update(table).where(pk_col == pk_val).values(is_deleted=True))
+        else:
+            res = db.execute(delete(table).where(pk_col == pk_val))
         if res.rowcount == 0:
             raise HTTPException(status_code=404, detail="Рядок не знайдено")
         db.commit()
@@ -275,7 +410,7 @@ async def delete_row(
         db.rollback()
         raise HTTPException(status_code=409, detail=f"Не вдалося видалити рядок: {exc}")
 
-    await _notify_if_needed(table_name)
+    _broadcast_for_target(table_name)
     return {"status": "deleted"}
 
 
@@ -285,14 +420,13 @@ def run_sql_query(payload: SqlQueryRequest, db: Session = Depends(get_db)):
     if not sql:
         raise HTTPException(status_code=422, detail="SQL-запит не може бути порожнім")
 
-    leading = sql.lstrip(" (").split(None, 1)[0].upper() if sql.lstrip(" (") else ""
-    is_select_like = leading in ("SELECT", "WITH", "SHOW", "DESCRIBE", "EXPLAIN", "PRAGMA")
-
-    if payload.read_only and not is_select_like:
+    if payload.read_only and not _is_read_only_safe(sql):
         raise HTTPException(
             status_code=400,
-            detail="Увімкнено режим лише читання (дозволено лише SELECT / WITH / SHOW / PRAGMA)",
+            detail="Увімкнено режим лише читання (дозволено лише безпечні запити читання без змін даних та PRAGMA-присвоювань)",
         )
+
+    is_write = _is_write_statement(sql)
 
     try:
         result = db.execute(text(sql))
@@ -309,28 +443,26 @@ def run_sql_query(payload: SqlQueryRequest, db: Session = Depends(get_db)):
                 }
                 for col_name in result.keys()
             ]
-            rows = [_serialize_row(r) for r in result.mappings().all()]
+            raw_rows = result.mappings().fetchmany(MAX_SQL_ROWS + 1)
+            truncated = len(raw_rows) > MAX_SQL_ROWS
+            rows = [_serialize_row(r) for r in raw_rows[:MAX_SQL_ROWS]]
+            if is_write:
+                db.commit()
+                _broadcast_for_target(sql)
             return {
                 "kind": "rows",
                 "columns": columns,
                 "rows": rows,
                 "total": len(rows),
+                "truncated": truncated,
+                "limit": MAX_SQL_ROWS,
                 "page": 1,
-                "limit": max(1, len(rows)),
                 "pages": 1,
             }
 
         rowcount = result.rowcount if result.rowcount is not None and result.rowcount >= 0 else 0
         db.commit()
-        if "queue" in sql.lower():
-            # Best-effort broadcast if queue table was modified via SQL
-            import asyncio
-
-            try:
-                loop = asyncio.get_running_loop()
-                loop.create_task(manager.broadcast("QUEUE_UPDATED"))
-            except RuntimeError:
-                pass
+        _broadcast_for_target(sql)
 
         return {
             "kind": "affected",

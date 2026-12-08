@@ -91,7 +91,7 @@
                     <button type="button" @click="sqlQuery = 'SELECT * FROM queue ORDER BY id DESC LIMIT 50;'" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono">
                         Останні талони
                     </button>
-                    <button type="button" @click='sqlQuery = "SELECT * FROM queue WHERE status IN (\x27ЧЕКАЄ\x27, \x27ВИКЛИКАЄТЬСЯ\x27, \x27ОБСЛУГОВУЄТЬСЯ\x27) ORDER BY ticket_number ASC;"' class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono">
+                    <button type="button" @click='sqlQuery = "SELECT * FROM queue WHERE status IN (\x27WAITING\x27, \x27CALLING\x27, \x27SERVED\x27) ORDER BY ticket_number ASC;"' class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono">
                         Активна черга
                     </button>
                     <button type="button" @click="sqlQuery = 'SELECT * FROM skate_inventory ORDER BY size ASC;'" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono">
@@ -102,7 +102,7 @@
                     </button>
                 </div>
 
-                <textarea x-model="sqlQuery" @keydown.ctrl.enter.prevent="runSql()" @keydown.meta.enter.prevent="runSql()" rows="4" placeholder="SELECT * FROM queue WHERE status = 'ЧЕКАЄ' ORDER BY id DESC LIMIT 50;"
+                <textarea x-model="sqlQuery" @keydown.ctrl.enter.prevent="runSql()" @keydown.meta.enter.prevent="runSql()" rows="4" placeholder="SELECT * FROM queue WHERE status = 'WAITING' ORDER BY id DESC LIMIT 50;"
                           class="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 font-mono text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
                 </textarea>
 
@@ -159,9 +159,9 @@
                                 </button>
                             </td>
                             <template x-for="col in activeTable.columns" :key="col.name">
-                                <td class="py-2.5 px-4 font-mono text-xs max-w-xs truncate" :title="String(row[col.name] ?? '')">
+                                <td class="py-2.5 px-4 font-mono text-xs max-w-xs truncate" :title="formatCellDisplay(row[col.name])">
                                     <span x-show="row[col.name] === null" class="text-slate-600 italic">NULL</span>
-                                    <span x-show="row[col.name] !== null" x-text="typeof row[col.name] === 'object' ? JSON.stringify(row[col.name]) : String(row[col.name])"></span>
+                                    <span x-show="row[col.name] !== null" x-text="formatCellDisplay(row[col.name])"></span>
                                 </td>
                             </template>
                         </tr>

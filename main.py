@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
@@ -20,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
+from app.api.db_admin import set_event_loop
 from app.db import SessionLocal, engine
 from app.limiter import limiter
 from app.models import Base
@@ -93,6 +95,7 @@ def init_default_users(db: SessionLocal):
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     ensure_columns()
+    set_event_loop(asyncio.get_running_loop())
 
     db = SessionLocal()
     try:
