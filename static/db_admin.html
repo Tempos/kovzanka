@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <link rel="icon" href="/static/brand/logo-small-white.png" type="image/png">
+    <link rel="shortcut icon" href="/static/brand/logo-small-white.png" type="image/png">
+    <link rel="stylesheet" href="/static/css/tempos.css">
+    <title>База даних — Акула Мама</title>
+    <script src="/static/js/tailwind.js"></script>
+    <script src="/static/js/shared.js"></script>
+    <script src="/static/js/db_admin.js"></script>
+    <script defer src="/static/js/alpine.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased">
+
+<div x-data="dbAdmin()" x-init="init()" class="flex h-screen overflow-hidden">
+
+    <!-- Sidebar -->
+    <aside class="w-64 bg-slate-900 border-r border-slate-800 flex flex-col shrink-0">
+        <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+            <div>
+                <h1 class="font-semibold text-xs uppercase tracking-wider text-slate-300">Таблиці БД</h1>
+                <span class="text-[11px] font-mono text-indigo-400" x-text="dialect || '—'"></span>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <button @click="loadTables()" title="Оновити таблиці" class="text-xs px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300">↻
+                </button>
+                <a href="/staff" class="text-xs px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300">Назад</a>
+            </div>
+        </div>
+
+        <nav class="flex-1 overflow-y-auto p-2 space-y-1">
+            <template x-for="t in tables" :key="t.name">
+                <button @click="selectTable(t.name)" :class="activeTable?.name === t.name && !isCustomQueryResult ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800'" class="w-full flex items-center justify-between px-3 py-2 rounded-md text-sm transition">
+                    <span class="truncate font-mono" x-text="t.name"></span>
+                    <span class="text-xs px-2 py-0.5 rounded-full" :class="activeTable?.name === t.name && !isCustomQueryResult ? 'bg-indigo-500 text-white' : 'bg-slate-800 text-slate-400'" x-text="t.row_count"></span>
+                </button>
+            </template>
+
+            <div x-show="tables.length === 0" class="px-3 py-4 text-xs text-slate-500">Таблиць не знайдено.</div>
+        </nav>
+
+        <div class="p-3 border-t border-slate-800 flex flex-wrap gap-2 text-xs text-slate-400">
+            <a href="/kasa1" class="hover:text-white">Каса 1</a><span>·</span>
+            <a href="/kasa2" class="hover:text-white">Каса 2</a><span>·</span>
+            <a href="/inventory" class="hover:text-white">Ковзани</a><span>·</span>
+            <a href="/stats" class="hover:text-white">Статистика</a>
+        </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 flex flex-col min-w-0">
+
+        <!-- Top Header -->
+        <header class="h-14 border-b border-slate-800 bg-slate-900/60 px-6 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3 min-w-0">
+                <h2 class="font-mono font-semibold text-lg truncate" x-text="activeTable ? activeTable.name : 'Оберіть таблицю'"></h2>
+                <span x-show="activeTable" class="text-xs text-slate-400 whitespace-nowrap" x-text="`(${rangeLabel})`"></span>
+            </div>
+
+            <div class="flex items-center gap-3 shrink-0">
+                <!-- Mode Toggle -->
+                <div class="inline-flex rounded-md bg-slate-800 p-0.5 border border-slate-700 text-xs">
+                    <button @click="setMode('search')" :class="mode === 'search' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'" class="px-2.5 py-1 rounded transition">
+                        Пошук
+                    </button>
+                    <button @click="setMode('sql')" :class="mode === 'sql' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'" class="px-2.5 py-1 rounded transition">
+                        SQL-запит
+                    </button>
+                </div>
+
+                <!-- Text Search Controls -->
+                <template x-if="mode === 'search' && activeTable">
+                    <div class="flex items-center gap-2">
+                        <input type="text" x-model="search" @input.debounce.300ms="goToPage(1)" placeholder="Пошук по всіх колонках..." class="bg-slate-800 border border-slate-700 rounded-md px-3 py-1.5 text-sm w-64 focus:outline-none focus:border-indigo-500"/>
+                        <button @click="loadRows()" class="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-sm text-slate-200 border border-slate-700">
+                            Оновити
+                        </button>
+                    </div>
+                </template>
+            </div>
+        </header>
+
+        <!-- SQL Query Panel -->
+        <div x-show="mode === 'sql'" class="px-6 pt-4 pb-3 border-b border-slate-800 bg-slate-900/40">
+            <div class="flex flex-col gap-3">
+                <!-- Quick Presets -->
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                    <span class="text-slate-500">Шаблони:</span>
+                    <button type="button" @click="sqlQuery = 'SELECT * FROM queue ORDER BY id DESC LIMIT 50;'" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono">
+                        Останні талони
+                    </button>
+                    <button type="button" @click='sqlQuery = "SELECT * FROM queue WHERE status IN (\x27ЧЕКАЄ\x27, \x27ВИКЛИКАЄТЬСЯ\x27, \x27ОБСЛУГОВУЄТЬСЯ\x27) ORDER BY ticket_number ASC;"' class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono">
+                        Активна черга
+                    </button>
+                    <button type="button" @click="sqlQuery = 'SELECT * FROM skate_inventory ORDER BY size ASC;'" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono">
+                        Інвентар ковзанів
+                    </button>
+                    <button type="button" @click="sqlQuery = 'SELECT id, username, role FROM users;'" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono">
+                        Користувачі
+                    </button>
+                </div>
+
+                <textarea x-model="sqlQuery" @keydown.ctrl.enter.prevent="runSql()" @keydown.meta.enter.prevent="runSql()" rows="4" placeholder="SELECT * FROM queue WHERE status = 'ЧЕКАЄ' ORDER BY id DESC LIMIT 50;"
+                          class="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 font-mono text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                </textarea>
+
+                <div class="flex items-center justify-between gap-4">
+                    <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+                        <input type="checkbox" x-model="sqlReadOnly" class="rounded bg-slate-800 border-slate-600"/>
+                        <span>Лише читання (SELECT / WITH)</span>
+                    </label>
+
+                    <div class="flex items-center gap-2">
+                        <span class="text-[11px] text-slate-500 hidden sm:inline">Ctrl + Enter для виконання</span>
+                        <button type="button" @click="runSql()" :disabled="sqlRunning" class="px-4 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-medium">
+                            <span x-text="sqlRunning ? 'Виконується...' : 'Виконати SQL'"></span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Toast Notification -->
+        <div x-show="toast.message" x-transition :class="toast.type === 'error' ? 'bg-rose-950 border-rose-700 text-rose-200' : 'bg-emerald-950 border-emerald-700 text-emerald-200'" class="mx-6 mt-4 px-4 py-2.5 rounded-md border text-sm flex items-center justify-between">
+            <span x-text="toast.message"></span>
+            <button @click="toast.message = ''" class="text-xs opacity-70 hover:opacity-100">✕</button>
+        </div>
+
+        <!-- Table Grid -->
+        <div class="flex-1 overflow-auto p-6">
+            <div x-show="loading" class="text-slate-400 text-sm">Завантаження...</div>
+
+            <div x-show="!loading && activeTable" class="border border-slate-800 rounded-lg overflow-x-auto bg-slate-900/40">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                    <tr class="border-b border-slate-800 bg-slate-900 text-slate-400 text-xs uppercase">
+                        <th x-show="!isCustomQueryResult" class="py-3 px-4 w-28 sticky left-0 bg-slate-900 z-10">Дії</th>
+                        <template x-for="col in activeTable?.columns || []" :key="col.name">
+                            <th class="py-3 px-4 font-mono whitespace-nowrap">
+                                <span x-text="col.name"></span>
+                                <span x-show="col.primary_key" class="ml-1 text-[10px] text-amber-400">PK</span>
+                                <div class="text-[10px] text-slate-500 font-normal" x-text="col.type"></div>
+                            </th>
+                        </template>
+                    </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/80">
+                    <template x-for="(row, rowIdx) in rows" :key="isCustomQueryResult ? rowIdx : getRowPk(row)">
+                        <tr class="hover:bg-slate-800/40 transition">
+                            <td x-show="!isCustomQueryResult"
+                                class="py-2.5 px-4 whitespace-nowrap sticky left-0 bg-slate-950/90 backdrop-blur flex items-center gap-2">
+                                <button @click="openEdit(row)" class="px-2 py-1 text-xs rounded bg-indigo-600/20 text-indigo-300 hover:bg-indigo-600 hover:text-white transition">
+                                    Ред.
+                                </button>
+                                <button @click="confirmDelete(row)" class="px-2 py-1 text-xs rounded bg-rose-600/20 text-rose-300 hover:bg-rose-600 hover:text-white transition">
+                                    Вид.
+                                </button>
+                            </td>
+                            <template x-for="col in activeTable.columns" :key="col.name">
+                                <td class="py-2.5 px-4 font-mono text-xs max-w-xs truncate" :title="String(row[col.name] ?? '')">
+                                    <span x-show="row[col.name] === null" class="text-slate-600 italic">NULL</span>
+                                    <span x-show="row[col.name] !== null" x-text="typeof row[col.name] === 'object' ? JSON.stringify(row[col.name]) : String(row[col.name])"></span>
+                                </td>
+                            </template>
+                        </tr>
+                    </template>
+                    <tr x-show="rows.length === 0">
+                        <td :colspan="(activeTable?.columns.length || 0) + (isCustomQueryResult ? 0 : 1)" class="py-8 text-center text-slate-500">Записів не знайдено.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Pagination Footer -->
+        <footer x-show="activeTable && !isCustomQueryResult" class="h-12 border-t border-slate-800 bg-slate-900/60 px-6 flex items-center justify-between text-xs text-slate-400">
+            <div x-text="rangeLabel"></div>
+            <div class="flex items-center gap-1.5">
+                <button @click="goToPage(page - 1)" :disabled="page <= 1" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40">Назад</button>
+                <template x-for="(p, idx) in visiblePages" :key="`${p}-${idx}`">
+                    <button @click="typeof p === 'number' && goToPage(p)" :disabled="p === '...'" :class="p === page ? 'bg-indigo-600 text-white' : 'bg-slate-800 hover:bg-slate-700 text-slate-300'" class="px-2.5 py-1 rounded disabled:bg-transparent disabled:text-slate-500"><span x-text="p"></span>
+                    </button>
+                </template>
+                <button @click="goToPage(page + 1)" :disabled="page >= totalPages" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40">Далі</button>
+            </div>
+        </footer>
+    </main>
+
+    <!-- Edit Row Modal -->
+    <div x-show="editingRow" x-transition.opacity class="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+        <div @click.away="editingRow = null" class="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-xl max-h-[85vh] flex flex-col shadow-2xl">
+            <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+                <h3 class="font-semibold">Редагування рядка <span class="font-mono text-indigo-400" x-text="`#${editingPk}`"></span></h3>
+                <button @click="editingRow = null" class="text-slate-400 hover:text-white">✕</button>
+            </div>
+
+            <form @submit.prevent="saveEdit()" class="p-6 overflow-y-auto space-y-4">
+                <template x-for="col in activeTable?.columns || []" :key="col.name">
+                    <div>
+                        <label class="flex items-center justify-between text-xs font-mono text-slate-300 mb-1">
+                            <span>
+                                <span x-text="col.name"></span>
+                                <span x-show="col.primary_key" class="text-amber-400 ml-1">(PK)</span>
+                            </span>
+                            <span class="text-slate-500" x-text="col.type + (col.nullable ? ' | NULL' : '')"></span>
+                        </label>
+
+                        <template x-if="col.enum_values && !col.primary_key">
+                            <select x-model="editForm[col.name]" class="w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-2 text-sm font-mono focus:outline-none focus:border-indigo-500">
+                                <option value="" x-show="col.nullable">NULL</option>
+                                <template x-for="opt in col.enum_values" :key="opt">
+                                    <option :value="opt" x-text="opt"></option>
+                                </template>
+                            </select>
+                        </template>
+
+                        <template x-if="!col.enum_values || col.primary_key">
+                            <input type="text" x-model="editForm[col.name]" :disabled="col.primary_key" :placeholder="col.nullable ? 'Порожнє = NULL' : ''"
+                                   class="w-full bg-slate-950 border border-slate-700 rounded-md px-3 py-2 text-sm font-mono disabled:opacity-50 focus:outline-none focus:border-indigo-500"/>
+                        </template>
+                    </div>
+                </template>
+
+                <div class="pt-4 border-t border-slate-800 flex justify-end gap-3">
+                    <button type="button" @click="editingRow = null" class="px-4 py-2 rounded-md bg-slate-800 hover:bg-slate-700 text-sm">Скасувати</button>
+                    <button type="submit" class="px-4 py-2 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium">Зберегти</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+</body>
+</html>

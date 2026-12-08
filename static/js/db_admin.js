@@ -1,0 +1,205 @@
+function dbAdmin() {
+    return {
+        ...scrollTopMixin(),
+        dialect: '',
+        tables: [],
+        activeTable: null,
+        rows: [],
+        page: 1,
+        limit: 50,
+        totalRows: 0,
+        totalPages: 1,
+        search: '',
+        loading: false,
+        editingRow: null,
+        editingPk: null,
+        editForm: {},
+        toast: {message: '', type: 'success'},
+
+        // SQL Query mode state
+        mode: 'search',
+        sqlQuery: 'SELECT * FROM queue ORDER BY id DESC LIMIT 50;',
+        sqlReadOnly: false,
+        sqlRunning: false,
+        isCustomQueryResult: false,
+
+        get rangeLabel() {return getPageRangeLabel(this.totalRows, this.page, this.limit);},
+        get visiblePages() {return getVisiblePages(this.page, this.totalPages);},
+
+        notify(message, type = 'success') {
+            this.toast = {message, type};
+            setTimeout(() => { if (this.toast.message === message) this.toast.message = ''; }, 4000);
+        },
+
+        async init() {
+            await this.loadTables();
+            if (this.tables.length > 0) {await this.selectTable(this.tables[0].name);}
+        },
+
+        setMode(nextMode) {
+            this.mode = nextMode;
+            if (nextMode === 'search') {
+                this.isCustomQueryResult = false;
+                if (this.activeTable && this.activeTable.name !== 'SQL результат') {
+                    void this.loadRows();
+                } else if (this.tables.length > 0) {void this.selectTable(this.tables[0].name);}
+            }
+        },
+
+        async loadTables() {
+            try {
+                const res = await fetch('/api/db/tables', {credentials: 'same-origin'});
+                if (res.ok) {
+                    const data = await res.json();
+                    this.dialect = data.dialect || '';
+                    this.tables = data.tables || [];
+                    if (this.activeTable && !this.isCustomQueryResult) {
+                        this.activeTable = this.tables.find(t => t.name === this.activeTable.name) || null;
+                    }
+                } else {
+                    let detail = `HTTP ${res.status}`;
+                    try {
+                        const err = await res.json();
+                        if (err.detail) detail = err.detail;
+                    } catch (_) {}
+                    this.notify(`Не вдалося завантажити таблиці: ${detail}`, 'error');
+                }
+            } catch (e) {this.notify(`Помилка мережі: ${e.message}`, 'error');}
+        },
+
+        async selectTable(name) {
+            this.isCustomQueryResult = false;
+            this.activeTable = this.tables.find(t => t.name === name) || null;
+            this.page = 1;
+            this.search = '';
+            await this.loadRows();
+        },
+
+        async goToPage(targetPage) {
+            const maxP = getTotalPages(this.totalRows, this.limit);
+            this.page = clampPage(targetPage, maxP);
+            await this.loadRows();
+        },
+
+        async loadRows() {
+            if (!this.activeTable || this.isCustomQueryResult) return;
+            this.loading = true;
+            try {
+                const params = new URLSearchParams({page: this.page, limit: this.limit, search: this.search});
+                const res = await fetch(`/api/db/tables/${this.activeTable.name}/rows?${params}`, {credentials: 'same-origin'});
+                if (res.ok) {
+                    const data = await res.json();
+                    this.rows = data.rows;
+                    this.totalRows = data.total;
+                    this.totalPages = data.pages || getTotalPages(this.totalRows, this.limit);
+                } else {
+                    const err = await res.json();
+                    this.notify(err.detail || 'Помилка завантаження', 'error');
+                }
+            } catch (e) {
+                this.notify(`Помилка мережі: ${e.message}`, 'error');
+            } finally {this.loading = false;}
+        },
+
+        async runSql() {
+            if (!this.sqlQuery.trim()) return;
+            this.sqlRunning = true;
+            this.loading = true;
+            try {
+                const res = await fetch('/api/db/query', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({sql: this.sqlQuery, read_only: this.sqlReadOnly}),
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    this.notify(data.detail || 'Помилка виконання SQL', 'error');
+                } else if (data.kind === 'rows') {
+                    this.isCustomQueryResult = true;
+                    this.activeTable = {name: 'SQL результат', columns: data.columns || []};
+                    this.rows = data.rows || [];
+                    this.totalRows = data.total || 0;
+                    this.page = 1;
+                    this.totalPages = 1;
+                    this.notify(`Отримано рядків: ${this.rows.length}`);
+                } else {
+                    this.notify(data.message || 'Запит виконано');
+                    await this.loadTables();
+                    if (this.activeTable && !this.isCustomQueryResult) {await this.loadRows();}
+                }
+            } catch (e) {
+                this.notify(`Помилка мережі: ${e.message}`, 'error');
+            } finally {
+                this.sqlRunning = false;
+                this.loading = false;
+            }
+        },
+
+        getRowPk(row) {
+            const pkCol = this.activeTable?.columns.find(c => c.primary_key);
+            return pkCol ? row[pkCol.name] : JSON.stringify(row);
+        },
+
+        formatForInput(val) {
+            if (val === null || val === undefined) return '';
+            if (typeof val === 'object') return JSON.stringify(val);
+            return String(val);
+        },
+
+        openEdit(row) {
+            this.editingRow = row;
+            this.editingPk = this.getRowPk(row);
+            this.editForm = {};
+            for (const col of this.activeTable.columns) {this.editForm[col.name] = this.formatForInput(row[col.name]);}
+        },
+
+        async saveEdit() {
+            const payload = {};
+            for (const col of this.activeTable.columns) {
+                if (col.primary_key) continue;
+                const orig = this.formatForInput(this.editingRow[col.name]);
+                if (this.editForm[col.name] !== orig) {
+                    let val = this.editForm[col.name];
+                    if (col.is_json && val.trim() !== '') {try { val = JSON.parse(val); } catch (_) {}}
+                    payload[col.name] = val;
+                }
+            }
+
+            const res = await fetch(`/api/db/tables/${this.activeTable.name}/rows/${encodeURIComponent(this.editingPk)}`, {
+                method: 'PATCH',
+                credentials: 'same-origin',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload),
+            });
+
+            if (res.ok) {
+                this.editingRow = null;
+                this.notify('Рядок оновлено');
+                await this.loadRows();
+            } else {
+                const err = await res.json();
+                this.notify(err.detail || 'Помилка збереження', 'error');
+            }
+        },
+
+        async confirmDelete(row) {
+            const pk = this.getRowPk(row);
+            if (!confirm(`Видалити рядок #${pk} з таблиці "${this.activeTable.name}"?`)) return;
+
+            const res = await fetch(`/api/db/tables/${this.activeTable.name}/rows/${encodeURIComponent(pk)}`, {
+                method: 'DELETE',
+                credentials: 'same-origin',
+            });
+
+            if (res.ok) {
+                this.notify(`Рядок #${pk} видалено`);
+                await this.loadRows();
+                await this.loadTables();
+            } else {
+                const err = await res.json();
+                this.notify(err.detail || 'Помилка видалення', 'error');
+            }
+        },
+    };
+}
