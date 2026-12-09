@@ -85,6 +85,11 @@ class QueueItemResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class SqlQueryRequest(BaseModel):
+    sql: str
+    read_only: bool = False
+
+
 class UserStatusResponse(BaseModel):
     ticket_number: int
     status: QueueStatus

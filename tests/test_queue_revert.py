@@ -1,7 +1,9 @@
 from fastapi.testclient import TestClient
 
+from app.api.auth import verify_kasa2
 from app.inventory import revert_unfulfillable_calling_tickets
 from app.models import QueueItem, QueueStatus, SkateInventory
+from main import app
 
 
 def test_revert_unfulfillable_calling_tickets_single_size(db_session):
@@ -62,8 +64,13 @@ def test_websocket_broadcast_on_status_update(client: TestClient, db_session):
     db_session.add(ticket)
     db_session.commit()
 
-    # Використовуємо тестовий клієнт FastAPI для переведення талона в SERVED через патч статус-ендпоінта
-    response = client.patch(f"/api/queue/{ticket.id}/status", params={"status": "ОБСЛУГОВУЄТЬСЯ"})
+    app.dependency_overrides[verify_kasa2] = lambda: True
+    try:
+        # Використовуємо тестовий клієнт FastAPI для переведення талона в SERVED через патч статус-ендпоінта
+        response = client.patch(f"/api/queue/{ticket.id}/status", params={"status": "ОБСЛУГОВУЄТЬСЯ"})
+        assert response.status_code == 200
+    finally:
+        app.dependency_overrides.pop(verify_kasa2, None)
 
     # Якщо у вас шлях приймає status через тіло або query-параметри — адаптуйте під свій роутер.
     # Нижче перевірка результату в БД:

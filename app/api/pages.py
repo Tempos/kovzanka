@@ -45,19 +45,37 @@ def _render_page(
 @router.get("/")
 def read_root(
     request: Request,
-    admin_session: Optional[str] = Cookie(None),
-    kasa1_session: Optional[str] = Cookie(None),
-    kasa2_session: Optional[str] = Cookie(None),
+    admin_session: str | None = Cookie(None),
+    kasa1_session: str | None = Cookie(None),
+    kasa2_session: str | None = Cookie(None),
 ):
     return _render_page(request, "index.html", admin_session, kasa1_session, kasa2_session)
+
+
+@router.get("/db")
+def db_admin_page(
+    request: Request,
+    admin_session: str | None = Cookie(None),
+    kasa1_session: str | None = Cookie(None),
+    kasa2_session: str | None = Cookie(None),
+):
+    return _render_page(
+        request,
+        "db_admin.html",
+        admin_session,
+        kasa1_session,
+        kasa2_session,
+        required_roles={"admin"},
+        login_redirect="/login?next=/db",
+    )
 
 
 @router.get("/display")
 def display_page(
     request: Request,
-    admin_session: Optional[str] = Cookie(None),
-    kasa1_session: Optional[str] = Cookie(None),
-    kasa2_session: Optional[str] = Cookie(None),
+    admin_session: str | None = Cookie(None),
+    kasa1_session: str | None = Cookie(None),
+    kasa2_session: str | None = Cookie(None),
 ):
     return _render_page(request, "display.html", admin_session, kasa1_session, kasa2_session)
 
@@ -65,9 +83,9 @@ def display_page(
 @router.get("/inventory")
 def inventory_page(
     request: Request,
-    admin_session: Optional[str] = Cookie(None),
-    kasa1_session: Optional[str] = Cookie(None),
-    kasa2_session: Optional[str] = Cookie(None),
+    admin_session: str | None = Cookie(None),
+    kasa1_session: str | None = Cookie(None),
+    kasa2_session: str | None = Cookie(None),
 ):
     return _render_page(
         request,
@@ -83,9 +101,9 @@ def inventory_page(
 @router.get("/kasa1")
 def kasa1_page(
     request: Request,
-    kasa1_session: Optional[str] = Cookie(None),
-    kasa2_session: Optional[str] = Cookie(None),
-    admin_session: Optional[str] = Cookie(None),
+    kasa1_session: str | None = Cookie(None),
+    kasa2_session: str | None = Cookie(None),
+    admin_session: str | None = Cookie(None),
 ):
     return _render_page(
         request,
@@ -101,9 +119,9 @@ def kasa1_page(
 @router.get("/kasa2")
 def kasa2_page(
     request: Request,
-    kasa1_session: Optional[str] = Cookie(None),
-    kasa2_session: Optional[str] = Cookie(None),
-    admin_session: Optional[str] = Cookie(None),
+    kasa1_session: str | None = Cookie(None),
+    kasa2_session: str | None = Cookie(None),
+    admin_session: str | None = Cookie(None),
 ):
     return _render_page(
         request,
@@ -119,9 +137,9 @@ def kasa2_page(
 @router.get("/staff")
 def staff_page(
     request: Request,
-    kasa1_session: Optional[str] = Cookie(None),
-    kasa2_session: Optional[str] = Cookie(None),
-    admin_session: Optional[str] = Cookie(None),
+    kasa1_session: str | None = Cookie(None),
+    kasa2_session: str | None = Cookie(None),
+    admin_session: str | None = Cookie(None),
     db: Session = Depends(get_db),
 ):
     ctx = build_role_context(admin_session, kasa1_session, kasa2_session)
@@ -142,9 +160,9 @@ def staff_page(
 @router.get("/stats")
 def stats_page(
     request: Request,
-    admin_session: Optional[str] = Cookie(None),
-    kasa1_session: Optional[str] = Cookie(None),
-    kasa2_session: Optional[str] = Cookie(None),
+    admin_session: str | None = Cookie(None),
+    kasa1_session: str | None = Cookie(None),
+    kasa2_session: str | None = Cookie(None),
 ):
     return _render_page(
         request,
@@ -160,11 +178,11 @@ def stats_page(
 @router.get("/api/stats", tags=["API Endpoints"])
 def get_stats_api(
     period: PeriodKey = Query("today"),
-    date_from: Optional[str] = Query(None),
-    date_to: Optional[str] = Query(None),
-    admin_session: Optional[str] = Cookie(None),
-    kasa1_session: Optional[str] = Cookie(None),
-    kasa2_session: Optional[str] = Cookie(None),
+    date_from: str | None = Query(None),
+    date_to: str | None = Query(None),
+    admin_session: str | None = Cookie(None),
+    kasa1_session: str | None = Cookie(None),
+    kasa2_session: str | None = Cookie(None),
     db: Session = Depends(get_db),
 ):
     if not has_any_role({"admin", "kasa1", "kasa2"}, admin_session, kasa1_session, kasa2_session):
@@ -175,9 +193,9 @@ def get_stats_api(
 @router.get("/status")
 def status_page(
     request: Request,
-    admin_session: Optional[str] = Cookie(None),
-    kasa1_session: Optional[str] = Cookie(None),
-    kasa2_session: Optional[str] = Cookie(None),
+    admin_session: str | None = Cookie(None),
+    kasa1_session: str | None = Cookie(None),
+    kasa2_session: str | None = Cookie(None),
 ):
     return _render_page(request, "status.html", admin_session, kasa1_session, kasa2_session)
 
@@ -185,9 +203,9 @@ def status_page(
 @router.get("/login")
 def login_page(
     request: Request,
-    admin_session: Optional[str] = Cookie(None),
-    kasa1_session: Optional[str] = Cookie(None),
-    kasa2_session: Optional[str] = Cookie(None),
+    admin_session: str | None = Cookie(None),
+    kasa1_session: str | None = Cookie(None),
+    kasa2_session: str | None = Cookie(None),
 ):
     return _render_page(request, "login.html", admin_session, kasa1_session, kasa2_session)
 

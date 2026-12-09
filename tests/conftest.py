@@ -1,3 +1,5 @@
+import contextlib
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -8,6 +10,7 @@ import app.api.auth as auth_module
 import app.db as db_module
 import main as main_module
 from app.db import get_db
+from app.limiter import limiter
 from app.models import Base
 from main import app
 
@@ -34,16 +37,23 @@ def disable_secure_cookie_in_tests(monkeypatch):
     monkeypatch.setenv("COOKIE_SECURE", "false")
 
 
+def _reset_rate_limiter():
+    with contextlib.suppress(Exception):
+        limiter._storage.reset()
+
+
 @pytest.fixture(autouse=True)
 def clear_sessions():
-    """Reset in-memory session sets before and after each test."""
+    """Reset in-memory session sets and rate limiter state before and after each test."""
     auth_module.ADMIN_SESSIONS.clear()
     auth_module.KASA1_SESSIONS.clear()
     auth_module.KASA2_SESSIONS.clear()
+    _reset_rate_limiter()
     yield
     auth_module.ADMIN_SESSIONS.clear()
     auth_module.KASA1_SESSIONS.clear()
     auth_module.KASA2_SESSIONS.clear()
+    _reset_rate_limiter()
 
 
 @pytest.fixture(autouse=True)

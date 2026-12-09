@@ -1,9 +1,10 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
 from sqlalchemy import inspect, text
 
-from app.api import auth, inventory, pages, queue, status
+from app.api import auth, db_admin, inventory, pages, queue, status
 from app.api.auth import get_password_hash
 from app.bot import init_telegram_bot, stop_telegram_bot
 from app.inventory import init_inventory_db
@@ -20,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
+from app.api.db_admin import set_event_loop
 from app.db import SessionLocal, engine
 from app.limiter import limiter
 from app.models import Base
@@ -93,6 +95,7 @@ def init_default_users(db: SessionLocal):
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     ensure_columns()
+    set_event_loop(asyncio.get_running_loop())
 
     db = SessionLocal()
     try:
@@ -136,5 +139,5 @@ def custom_swagger_ui(request: Request, admin_session: str = Cookie(None)):
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-for item in [auth, inventory, pages, queue, status]:
+for item in [auth, db_admin, inventory, pages, queue, status]:
     app.include_router(item.router)
