@@ -55,7 +55,7 @@
 
             <!-- Toggle TV QR Overlay Button -->
             <button @click="showQr = !showQr" :class="showQr ? 'bg-blue-500/25 border-blue-400/70 text-blue-200' : 'bg-transparent text-gray-300 hover:text-white border-gray-700/60'"
-                    class="hidden md:inline-flex hover:bg-white/10 px-2.5 py-1 rounded-lg border text-xs font-mono font-bold transition items-center gap-1.5" :title="showQr ? 'Сховати QR-код Telegram-бота' : 'Показати QR-код Telegram-бота'"><span>QR</span>
+                    class="hidden md:inline-flex hover:bg-white/10 px-2.5 py-1 rounded-lg border text-xs font-mono font-bold transition items-center gap-1.5" :title="showQr ? 'Сховати QR-код табло' : 'Показати QR-код табло'"><span>QR</span>
             </button>
 
             <!-- Toggle Dynamic / Constant Blocks Button -->
@@ -129,11 +129,11 @@
 
                     <!-- Embedded QR inside INVITATIONS (hidden when calling reaches max rows) -->
                     <div x-show="hasEmbeddedQr" x-transition.opacity class="hidden md:flex items-center gap-3 mt-auto pt-2.5 border-t border-green-500/20 shrink-0">
-                        <img src="/static/brand/akulamama_bot_qr.jpg" alt="Telegram бот @AKULAMAMA_BOT" class="w-24 h-24 xl:w-28 xl:h-28 object-contain rounded-xl bg-white p-1 shrink-0 shadow">
+                        <img src="/static/brand/ak_dash_qr.svg" alt="QR-код табло черги kovzanka.akulamama.com/display" class="w-24 h-24 xl:w-28 xl:h-28 object-contain rounded-xl bg-white p-1 shrink-0 shadow">
                         <div class="min-w-0 text-left leading-snug">
-                            <div class="text-[11px] font-bold uppercase tracking-wider text-green-400">Telegram-бот</div>
-                            <div class="text-sm xl:text-base font-mono font-extrabold text-white truncate">@AKULAMAMA_BOT</div>
-                            <div class="text-[11px] text-gray-300 mt-0.5">Скануйте, щоб отримати сповіщення про чергу</div>
+                            <div class="text-[11px] font-bold uppercase tracking-wider text-green-400">Табло на телефоні</div>
+                            <div class="text-sm xl:text-base font-mono font-extrabold text-white truncate">kovzanka.akulamama.com/display</div>
+                            <div class="text-[11px] text-gray-300 mt-0.5">Скануйте, щоб відкрити це табло</div>
                         </div>
                     </div>
                 </div>
@@ -209,11 +209,11 @@
 
     <!-- Floating TV QR Overlay (zero impact on grid layout) -->
     <div x-show="showQr" x-transition class="hidden md:flex fixed bottom-5 right-6 z-40 items-center gap-4 bg-gray-900/95 backdrop-blur-md border-2 border-blue-500/50 rounded-2xl p-4 shadow-2xl">
-        <img src="/static/brand/akulamama_bot_qr.jpg" alt="Telegram бот @AKULAMAMA_BOT" class="w-36 h-36 xl:w-44 xl:h-44 object-contain rounded-xl bg-white p-1.5 shrink-0">
+        <img src="/static/brand/ak_dash_qr.svg" alt="QR-код табло черги kovzanka.akulamama.com/display" class="w-36 h-36 xl:w-44 xl:h-44 object-contain rounded-xl bg-white p-1.5 shrink-0">
         <div class="text-left leading-snug pr-1">
-            <div class="text-xs font-bold uppercase tracking-wider text-blue-400">Telegram-бот черги</div>
-            <div class="text-xl font-mono font-extrabold text-white mt-0.5">@AKULAMAMA_BOT</div>
-            <div class="text-xs text-gray-300 mt-1 max-w-[180px]">Наведіть камеру телефону, щоб стежити за чергою</div>
+            <div class="text-xs font-bold uppercase tracking-wider text-blue-400">Відкрити табло</div>
+            <div class="text-base xl:text-lg font-mono font-extrabold text-white mt-0.5 break-all">kovzanka.akulamama.com/display</div>
+            <div class="text-xs text-gray-300 mt-1">Скануйте, щоб відкрити це табло</div>
             <button @click="showQr = false" class="mt-2.5 px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 border border-gray-600 text-[11px] font-mono text-gray-300 transition">
                 Сховати
             </button>
