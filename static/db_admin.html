@@ -129,14 +129,13 @@
         </div>
 
         <!-- Table Grid -->
-        <div class="flex-1 overflow-auto p-6">
+        <div class="flex-1 min-h-0 p-6 flex flex-col">
             <div x-show="loading" class="text-slate-400 text-sm">Завантаження...</div>
-
-            <div x-show="!loading && activeTable" class="border border-slate-800 rounded-lg overflow-x-auto bg-slate-900/40">
+            <div x-show="!loading && activeTable" class="flex-1 min-h-0 overflow-auto border border-slate-800 rounded-lg bg-slate-900/40">
                 <table class="w-full text-left border-collapse text-sm">
-                    <thead>
+                    <thead class="sticky top-0 z-20 bg-slate-900">
                     <tr class="border-b border-slate-800 bg-slate-900 text-slate-400 text-xs uppercase">
-                        <th x-show="!isCustomQueryResult" class="py-3 px-4 w-28 sticky left-0 bg-slate-900 z-10">Дії</th>
+                        <th x-show="!isCustomQueryResult" class="py-3 px-4 w-28 sticky left-0 bg-slate-900 z-30">Дії</th>
                         <template x-for="col in activeTable?.columns || []" :key="col.name">
                             <th class="py-3 px-4 font-mono whitespace-nowrap">
                                 <span x-text="col.name"></span>
@@ -150,7 +149,7 @@
                     <template x-for="(row, rowIdx) in rows" :key="isCustomQueryResult ? rowIdx : getRowPk(row)">
                         <tr class="hover:bg-slate-800/40 transition">
                             <td x-show="!isCustomQueryResult"
-                                class="py-2.5 px-4 whitespace-nowrap sticky left-0 bg-slate-950/90 backdrop-blur flex items-center gap-2">
+                                class="py-2.5 px-4 whitespace-nowrap sticky left-0 bg-slate-950/95 backdrop-blur z-10 flex items-center gap-2">
                                 <button @click="openEdit(row)" class="px-2 py-1 text-xs rounded bg-indigo-600/20 text-indigo-300 hover:bg-indigo-600 hover:text-white transition">
                                     Ред.
                                 </button>
@@ -174,14 +173,21 @@
             </div>
         </div>
 
-        <!-- Pagination Footer -->
-        <footer x-show="activeTable && !isCustomQueryResult" class="h-12 border-t border-slate-800 bg-slate-900/60 px-6 flex items-center justify-between text-xs text-slate-400">
-            <div x-text="rangeLabel"></div>
+        <!-- Pagination Footer (works for both table search and SQL results) -->
+        <footer x-show="activeTable" class="shrink-0 h-12 border-t border-slate-800 bg-slate-900/60 px-6 flex items-center justify-between text-xs text-slate-400">
+            <div class="flex items-center gap-3">
+                <span x-text="rangeLabel"></span>
+                <select x-model.number="limit" @change="changeLimit()" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+                    <option :value="25">25 / стор.</option>
+                    <option :value="50">50 / стор.</option>
+                    <option :value="100">100 / стор.</option>
+                    <option :value="250">250 / стор.</option>
+                </select>
+            </div>
             <div class="flex items-center gap-1.5">
                 <button @click="goToPage(page - 1)" :disabled="page <= 1" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40">Назад</button>
                 <template x-for="(p, idx) in visiblePages" :key="`${p}-${idx}`">
-                    <button @click="typeof p === 'number' && goToPage(p)" :disabled="p === '...'" :class="p === page ? 'bg-indigo-600 text-white' : 'bg-slate-800 hover:bg-slate-700 text-slate-300'" class="px-2.5 py-1 rounded disabled:bg-transparent disabled:text-slate-500"><span x-text="p"></span>
-                    </button>
+                    <button @click="typeof p === 'number' && goToPage(p)" :disabled="p === '...'" :class="p === page ? 'bg-indigo-600 text-white' : 'bg-slate-800 hover:bg-slate-700 text-slate-300'" class="px-2.5 py-1 rounded disabled:bg-transparent disabled:text-slate-500"><span x-text="p"></span></button>
                 </template>
                 <button @click="goToPage(page + 1)" :disabled="page >= totalPages" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40">Далі</button>
             </div>

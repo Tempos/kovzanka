@@ -19,10 +19,11 @@ function dbAdmin() {
 
         // SQL Query mode state
         mode: 'search',
-        sqlQuery: 'SELECT * FROM queue ORDER BY id DESC LIMIT 50;',
+        sqlQuery: 'SELECT * FROM queue ORDER BY id DESC LIMIT 200;',
         sqlReadOnly: false,
         sqlRunning: false,
         isCustomQueryResult: false,
+        allSqlRows: [],
 
         get rangeLabel() {return getPageRangeLabel(this.totalRows, this.page, this.limit);},
         get visiblePages() {return getVisiblePages(this.page, this.totalPages);},
@@ -41,6 +42,7 @@ function dbAdmin() {
             this.mode = nextMode;
             if (nextMode === 'search') {
                 this.isCustomQueryResult = false;
+                this.allSqlRows = [];
                 if (this.activeTable && this.activeTable.name !== 'SQL результат') {
                     void this.loadRows();
                 } else if (this.tables.length > 0) {void this.selectTable(this.tables[0].name);}
@@ -70,15 +72,26 @@ function dbAdmin() {
 
         async selectTable(name) {
             this.isCustomQueryResult = false;
+            this.allSqlRows = [];
             this.activeTable = this.tables.find(t => t.name === name) || null;
             this.page = 1;
             this.search = '';
             await this.loadRows();
         },
 
+        async changeLimit() {
+            this.totalPages = getTotalPages(this.totalRows, this.limit);
+            await this.goToPage(1);
+        },
+
         async goToPage(targetPage) {
             const maxP = getTotalPages(this.totalRows, this.limit);
             this.page = clampPage(targetPage, maxP);
+            this.totalPages = maxP;
+            if (this.isCustomQueryResult) {
+                this.rows = getPageSlice(this.allSqlRows, this.page, this.limit);
+                return;
+            }
             await this.loadRows();
         },
 
@@ -145,11 +158,12 @@ function dbAdmin() {
                     this.rowsRequestSeq++;
                     this.isCustomQueryResult = true;
                     this.activeTable = {name: 'SQL результат', columns: data.columns || []};
-                    this.rows = data.rows || [];
-                    this.totalRows = data.total || 0;
+                    this.allSqlRows = data.rows || [];
+                    this.totalRows = this.allSqlRows.length;
                     this.page = 1;
-                    this.totalPages = 1;
-                    this.notify(`Отримано рядків: ${this.rows.length}`);
+                    this.totalPages = getTotalPages(this.totalRows, this.limit);
+                    this.rows = getPageSlice(this.allSqlRows, this.page, this.limit);
+                    this.notify(`Отримано рядків: ${this.totalRows}`);
                 } else {
                     this.notify(data.message || 'Запит виконано');
                     await this.loadTables();
