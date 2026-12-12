@@ -57,6 +57,11 @@
             <div class="flex items-center gap-3 min-w-0">
                 <h2 class="font-mono font-semibold text-lg truncate" x-text="activeTable ? activeTable.name : 'Оберіть таблицю'"></h2>
                 <span x-show="activeTable" class="text-xs text-slate-400 whitespace-nowrap" x-text="`(${rangeLabel})`"></span>
+                <span x-show="isCustomQueryResult && sqlTruncated"
+                      title="Сервер обмежив кількість рядків (MAX_SQL_ROWS). Використайте LIMIT/OFFSET або фільтр у SQL-запиті для інших рядків."
+                      class="px-2 py-0.5 rounded text-[11px] font-medium bg-amber-950/90 text-amber-300 border border-amber-700/70 whitespace-nowrap">
+                    Обрізано лімітом
+                </span>
             </div>
 
             <div class="flex items-center gap-3 shrink-0">
@@ -128,6 +133,13 @@
             <button @click="toast.message = ''" class="text-xs opacity-70 hover:opacity-100">✕</button>
         </div>
 
+        <!-- Truncation Notice for SQL Results -->
+        <div x-show="isCustomQueryResult && sqlTruncated" x-cloak class="mx-6 mt-3 px-4 py-2 rounded-md border border-amber-700/70 bg-amber-950/60 text-amber-200 text-xs flex items-center justify-between gap-4">
+            <span>
+                Результат обмежено на стороні сервера: показано лише перші <strong x-text="totalRows"></strong> рядків. Щоб отримати інші рядки, додайте <code class="font-mono">LIMIT</code> та <code class="font-mono">OFFSET</code> у SQL-запиті.
+            </span>
+        </div>
+
         <!-- Table Grid -->
         <div class="flex-1 min-h-0 p-6 flex flex-col">
             <div x-show="loading" class="text-slate-400 text-sm">Завантаження...</div>
@@ -181,7 +193,7 @@
                     <option :value="25">25 / стор.</option>
                     <option :value="50">50 / стор.</option>
                     <option :value="100">100 / стор.</option>
-                    <option :value="250">250 / стор.</option>
+                    <option :value="200">200 / стор.</option>
                 </select>
             </div>
             <div class="flex items-center gap-1.5">
