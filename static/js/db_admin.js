@@ -19,31 +19,45 @@ function dbAdmin() {
 
         // SQL Query mode state
         mode: 'search',
-        sqlQuery: 'SELECT * FROM queue ORDER BY id DESC LIMIT 50;',
+        sqlQuery: 'SELECT * FROM queue ORDER BY id DESC LIMIT 200;',
         sqlReadOnly: false,
         sqlRunning: false,
         isCustomQueryResult: false,
+        sqlTruncated: false,
+        allSqlRows: [],
 
-        get rangeLabel() {return getPageRangeLabel(this.totalRows, this.page, this.limit);},
-        get visiblePages() {return getVisiblePages(this.page, this.totalPages);},
+        get rangeLabel() {
+            return getPageRangeLabel(this.totalRows, this.page, this.limit);
+        },
+        get visiblePages() {
+            return getVisiblePages(this.page, this.totalPages);
+        },
 
         notify(message, type = 'success') {
             this.toast = {message, type};
-            setTimeout(() => { if (this.toast.message === message) this.toast.message = ''; }, 4000);
+            setTimeout(() => {
+                if (this.toast.message === message) this.toast.message = '';
+            }, 4000);
         },
 
         async init() {
             await this.loadTables();
-            if (this.tables.length > 0) {await this.selectTable(this.tables[0].name);}
+            if (this.tables.length > 0) {
+                await this.selectTable(this.tables[0].name);
+            }
         },
 
         setMode(nextMode) {
             this.mode = nextMode;
             if (nextMode === 'search') {
                 this.isCustomQueryResult = false;
+                this.sqlTruncated = false;
+                this.allSqlRows = [];
                 if (this.activeTable && this.activeTable.name !== 'SQL результат') {
                     void this.loadRows();
-                } else if (this.tables.length > 0) {void this.selectTable(this.tables[0].name);}
+                } else if (this.tables.length > 0) {
+                    void this.selectTable(this.tables[0].name);
+                }
             }
         },
 
@@ -62,43 +76,63 @@ function dbAdmin() {
                     try {
                         const err = await res.json();
                         if (err.detail) detail = err.detail;
-                    } catch (_) {}
+                    } catch (_) {
+                    }
                     this.notify(`Не вдалося завантажити таблиці: ${detail}`, 'error');
                 }
-            } catch (e) {this.notify(`Помилка мережі: ${e.message}`, 'error');}
+            } catch (e) {
+                this.notify(`Помилка мережі: ${e.message}`, 'error');
+            }
         },
 
         async selectTable(name) {
             this.isCustomQueryResult = false;
+            this.sqlTruncated = false;
+            this.allSqlRows = [];
             this.activeTable = this.tables.find(t => t.name === name) || null;
             this.page = 1;
             this.search = '';
             await this.loadRows();
         },
 
+        async changeLimit() {
+            const parsed = Number(this.limit);
+            if (!Number.isFinite(parsed) || parsed <= 0) {this.limit = 50;
+            } else if (parsed > 200) {this.limit = 200;
+            } else {this.limit = parsed;}
+            this.totalPages = getTotalPages(this.totalRows, this.limit);
+            await this.goToPage(1);
+        },
+
         async goToPage(targetPage) {
             const maxP = getTotalPages(this.totalRows, this.limit);
             this.page = clampPage(targetPage, maxP);
+            this.totalPages = maxP;
+            if (this.isCustomQueryResult) {
+                this.rows = getPageSlice(this.allSqlRows, this.page, this.limit);
+                return;
+            }
             await this.loadRows();
         },
 
         async loadRows() {
             if (!this.activeTable || this.isCustomQueryResult) return;
+            const safeLimit = Math.min(Math.max(Number(this.limit) || 50, 1), 200);
+            if (this.limit !== safeLimit) this.limit = safeLimit;
+
             const reqSeq = ++this.rowsRequestSeq;
             const reqTable = this.activeTable.name;
             const reqSearch = this.search;
             this.loading = true;
             try {
-                const params = new URLSearchParams({page: this.page, limit: this.limit, search: reqSearch});
+                const params = new URLSearchParams({page: this.page, limit: safeLimit, search: reqSearch});
                 const res = await fetch(`/api/db/tables/${encodeURIComponent(reqTable)}/rows?${params}`, {credentials: 'same-origin'});
                 if (
                     reqSeq !== this.rowsRequestSeq ||
                     this.isCustomQueryResult ||
                     this.activeTable?.name !== reqTable ||
                     this.search !== reqSearch
-                ) {
-                    return;
-                }
+                ) {return;}
                 if (res.ok) {
                     const data = await res.json();
                     if (
@@ -106,9 +140,7 @@ function dbAdmin() {
                         this.isCustomQueryResult ||
                         this.activeTable?.name !== reqTable ||
                         this.search !== reqSearch
-                    ) {
-                        return;
-                    }
+                    ) {return;}
                     this.rows = data.rows;
                     this.totalRows = data.total;
                     this.totalPages = data.pages || getTotalPages(this.totalRows, this.limit);
@@ -117,14 +149,8 @@ function dbAdmin() {
                     this.notify(err.detail || 'Помилка завантаження', 'error');
                 }
             } catch (e) {
-                if (reqSeq === this.rowsRequestSeq) {
-                    this.notify(`Помилка мережі: ${e.message}`, 'error');
-                }
-            } finally {
-                if (reqSeq === this.rowsRequestSeq) {
-                    this.loading = false;
-                }
-            }
+                if (reqSeq === this.rowsRequestSeq) {this.notify(`Помилка мережі: ${e.message}`, 'error')}
+            } finally {if (reqSeq === this.rowsRequestSeq) {this.loading = false}}
         },
 
         async runSql() {
@@ -139,28 +165,31 @@ function dbAdmin() {
                     body: JSON.stringify({sql: this.sqlQuery, read_only: this.sqlReadOnly}),
                 });
                 const data = await res.json();
-                if (!res.ok) {
-                    this.notify(data.detail || 'Помилка виконання SQL', 'error');
+                if (!res.ok) {this.notify(data.detail || 'Помилка виконання SQL', 'error');
                 } else if (data.kind === 'rows') {
                     this.rowsRequestSeq++;
                     this.isCustomQueryResult = true;
+                    this.sqlTruncated = Boolean(data.truncated);
                     this.activeTable = {name: 'SQL результат', columns: data.columns || []};
-                    this.rows = data.rows || [];
-                    this.totalRows = data.total || 0;
+                    this.allSqlRows = data.rows || [];
+                    this.totalRows = this.allSqlRows.length;
                     this.page = 1;
-                    this.totalPages = 1;
-                    this.notify(`Отримано рядків: ${this.rows.length}`);
+                    this.totalPages = getTotalPages(this.totalRows, this.limit);
+                    this.rows = getPageSlice(this.allSqlRows, this.page, this.limit);
+                    if (this.sqlTruncated) {
+                        this.notify(
+                            `Отримано рядків: ${this.totalRows} (результат обрізано сервером — додайте LIMIT/OFFSET або уточніть запит)`,
+                            'error'
+                        );
+                    } else {this.notify(`Отримано рядків: ${this.totalRows}`);}
                 } else {
+                    this.sqlTruncated = false;
                     this.notify(data.message || 'Запит виконано');
                     await this.loadTables();
                     if (this.activeTable && !this.isCustomQueryResult) {await this.loadRows();}
                 }
-            } catch (e) {
-                this.notify(`Помилка мережі: ${e.message}`, 'error');
-            } finally {
-                this.sqlRunning = false;
-                this.loading = false;
-            }
+            } catch (e) {this.notify(`Помилка мережі: ${e.message}`, 'error');
+            } finally {this.sqlRunning = false; this.loading = false;}
         },
 
         getRowPk(row) {
@@ -200,7 +229,7 @@ function dbAdmin() {
                 const orig = this.formatForInput(this.editingRow[col.name]);
                 if (this.editForm[col.name] !== orig) {
                     let val = this.editForm[col.name];
-                    if (col.is_json && val.trim() !== '') {try { val = JSON.parse(val); } catch (_) {}}
+                    if (col.is_json && val.trim() !== '') {try {val = JSON.parse(val)} catch (_) {}}
                     payload[col.name] = val;
                 }
             }
