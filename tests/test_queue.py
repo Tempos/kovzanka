@@ -1,5 +1,6 @@
 from app.inventory import revert_unfulfillable_calling_tickets
 from app.models import QueueItem, QueueStatus, SkateInventory
+from tests.conftest import today_ticket_day
 
 
 def test_revert_unfulfillable_calling_tickets_single_size(db_session):
@@ -8,7 +9,9 @@ def test_revert_unfulfillable_calling_tickets_single_size(db_session):
     db_session.add(inv)
 
     # 2. Талони
+    ticket_day = today_ticket_day()
     ticket1 = QueueItem(
+        ticket_day=ticket_day,
         ticket_number=101,
         phone="380991112233",
         people_count=5,
@@ -16,6 +19,7 @@ def test_revert_unfulfillable_calling_tickets_single_size(db_session):
         status=QueueStatus.CALLING
     )
     ticket2 = QueueItem(
+        ticket_day=ticket_day,
         ticket_number=102,
         phone="380992223344",
         people_count=5,

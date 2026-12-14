@@ -6,7 +6,7 @@ import app.api.auth as auth_module
 import app.api.db_admin as db_admin_module
 from app.api.auth import get_password_hash, verify_password
 from app.models import QueueItem, QueueStatus, SkateInventory, User
-from tests.conftest import login_as
+from tests.conftest import login_as, today_ticket_day
 
 
 def _seed_admin_and_data(db_session):
@@ -14,6 +14,7 @@ def _seed_admin_and_data(db_session):
     staff = User(username="cashier1", password=get_password_hash("old-pass"), role="kasa1")
     inv = SkateInventory(size="39 (фігурні)", total_stock=5, maintenance_count=1, is_deleted=False)
     ticket = QueueItem(
+        ticket_day=today_ticket_day(),
         ticket_number=101,
         phone="+380991112233",
         people_count=1,
@@ -102,10 +103,23 @@ def test_sql_query_caps_rows_at_max_sql_rows(client: TestClient, db_session, mon
     login_as(client, "admin", "admin-pass")
     monkeypatch.setattr(db_admin_module, "MAX_SQL_ROWS", 2)
 
+    ticket_day = today_ticket_day()
     db_session.add_all(
         [
-            QueueItem(ticket_number=102, people_count=1, shoe_sizes=["38"], status=QueueStatus.WAITING),
-            QueueItem(ticket_number=103, people_count=1, shoe_sizes=["38"], status=QueueStatus.WAITING),
+            QueueItem(
+                ticket_day=ticket_day,
+                ticket_number=102,
+                people_count=1,
+                shoe_sizes=["38"],
+                status=QueueStatus.WAITING,
+            ),
+            QueueItem(
+                ticket_day=ticket_day,
+                ticket_number=103,
+                people_count=1,
+                shoe_sizes=["38"],
+                status=QueueStatus.WAITING,
+            ),
         ]
     )
     db_session.commit()

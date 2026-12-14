@@ -1,4 +1,6 @@
 import contextlib
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,11 +16,21 @@ from app.limiter import limiter
 from app.models import Base
 from main import app
 
+KYIV_TZ = ZoneInfo("Europe/Kyiv")
+
 test_engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 TestSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
 
 db_module.engine = test_engine
 db_module.SessionLocal = TestSessionLocal
+
+
+def today_ticket_day(created_at_utc_naive: datetime | None = None) -> str:
+    if created_at_utc_naive is not None:
+        dt = created_at_utc_naive.replace(tzinfo=timezone.utc).astimezone(KYIV_TZ)
+    else:
+        dt = datetime.now(timezone.utc).astimezone(KYIV_TZ)
+    return dt.strftime("%Y-%m-%d")
 
 
 @pytest.fixture(autouse=True)

@@ -2,9 +2,16 @@ import enum
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import JSON, Boolean, Column, DateTime, Enum, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+KYIV_TZ = ZoneInfo("Europe/Kyiv")
+
+
+def _default_ticket_day() -> str:
+    return datetime.now(timezone.utc).astimezone(KYIV_TZ).strftime("%Y-%m-%d")
 
 
 class Base(DeclarativeBase):
@@ -60,7 +67,7 @@ class QueueItem(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    ticket_day: Mapped[str] = mapped_column(String(10), index=True, nullable=False)
+    ticket_day: Mapped[str] = mapped_column(String(10), index=True, nullable=False, default=_default_ticket_day)
     ticket_number: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
     tracking_token: Mapped[str] = mapped_column(String(64), unique=True, default=lambda: str(uuid.uuid4())[:8])
     phone: Mapped[Optional[str]] = mapped_column(Text, nullable=True)

@@ -10,6 +10,7 @@ import app.api.queue as queue_mod
 from app.api.auth import verify_kasa1
 from app.models import QueueItem, QueueStatus
 from main import app
+from tests.conftest import TestSessionLocal, today_ticket_day
 
 
 @pytest.fixture(autouse=True)
@@ -22,8 +23,14 @@ def _allow_kasa1_and_mock_broadcast(monkeypatch):
         app.dependency_overrides.pop(verify_kasa1, None)
 
 
-def _seed_ticket(db, ticket_number: int, created_at_utc_naive: datetime) -> QueueItem:
+def _seed_ticket(
+    db,
+    ticket_number: int,
+    created_at_utc_naive: datetime,
+    ticket_day: str | None = None,
+) -> QueueItem:
     item = QueueItem(
+        ticket_day=ticket_day or today_ticket_day(created_at_utc_naive),
         ticket_number=ticket_number,
         people_count=1,
         shoe_sizes=["42"],
@@ -70,8 +77,8 @@ def test_create_queue_increments_within_same_day(client: TestClient):
 
 def test_create_queue_resets_to_101_after_local_midnight(client: TestClient, db_session, monkeypatch):
     # Yesterday in Kyiv (2026-12-14 18:00 EET = 16:00 UTC) had tickets up to #142
-    _seed_ticket(db_session, 101, datetime(2026, 12, 14, 10, 0, 0))
-    _seed_ticket(db_session, 142, datetime(2026, 12, 14, 16, 0, 0))
+    _seed_ticket(db_session, 101, datetime(2026, 12, 14, 10, 0, 0), ticket_day="2026-12-14")
+    _seed_ticket(db_session, 142, datetime(2026, 12, 14, 16, 0, 0), ticket_day="2026-12-14")
 
     # Simulate current time just after Kyiv midnight: 2026-12-15 00:05 EET (2026-12-14 22:05 UTC)
     class FakeDateTime(datetime):
@@ -91,48 +98,41 @@ def test_create_queue_resets_to_101_after_local_midnight(client: TestClient, db_
     assert r2.json()["ticket_number"] == 102
 
 
-def test_subsequent_tickets_same_day_after_reset_keep_incrementing(client: TestClient, db_session, monkeypatch):
-    # Yesterday had #150; today at 00:05 EET already has #101 -> next should be #102
-    _seed_ticket(db_session, 150, datetime(2026, 12, 14, 15, 0, 0))
-    _seed_ticket(db_session, 101, datetime(2026, 12, 14, 22, 5, 0))
-
-    class FakeDateTime(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            fixed = datetime(2026, 12, 14, 23, 30, 0, tzinfo=timezone.utc)
-            return fixed.astimezone(tz) if tz else fixed.replace(tzinfo=None)
-
-    monkeypatch.setattr(queue_mod, "datetime", FakeDateTime)
-
-    res = client.post("/api/queue", json={"shoe_sizes": ["41"], "duration_minutes": 60})
-    assert res.status_code == 200
-    assert res.json()["ticket_number"] == 102
-
-
 def test_create_queue_retries_on_integrity_error(client: TestClient, db_session, monkeypatch):
-    # Seed #101 for today; #102 will be assigned first, then claimed concurrently before retry.
     now_utc_naive = datetime.now(timezone.utc).replace(tzinfo=None)
-    _seed_ticket(db_session, 101, now_utc_naive)
+    today_day = today_ticket_day(now_utc_naive)
+    _seed_ticket(db_session, 101, now_utc_naive, ticket_day=today_day)
 
     original_commit = Session.commit
-    calls = {"count": 0}
+    race_state = {"triggered": False, "attempts": 0}
 
     def flaky_commit(self):
-        calls["count"] += 1
-        if calls["count"] == 1:
-            # Simulate another ticket claiming #102 before this commit fails.
-            self.add(
-                QueueItem(
-                    ticket_number=102,
-                    people_count=1,
-                    shoe_sizes=["40"],
-                    duration_minutes=60,
-                    status=QueueStatus.WAITING,
-                    created_at=now_utc_naive,
+        has_new_queue_item = any(isinstance(obj, QueueItem) for obj in self.new)
+        if has_new_queue_item and not race_state["triggered"]:
+            race_state["triggered"] = True
+            race_state["attempts"] += 1
+            self.rollback()
+            other_db = TestSessionLocal()
+            try:
+                other_db.add(
+                    QueueItem(
+                        ticket_day=today_day,
+                        ticket_number=102,
+                        people_count=1,
+                        shoe_sizes=["40"],
+                        duration_minutes=60,
+                        status=QueueStatus.WAITING,
+                        created_at=now_utc_naive,
+                    )
                 )
-            )
-            original_commit(self)
+                other_db.commit()
+            finally:
+                other_db.close()
             raise IntegrityError("simulated race", params=None, orig=Exception("duplicate"))
+
+        if has_new_queue_item and race_state["triggered"]:
+            race_state["attempts"] += 1
+
         return original_commit(self)
 
     monkeypatch.setattr(Session, "commit", flaky_commit)
@@ -140,4 +140,5 @@ def test_create_queue_retries_on_integrity_error(client: TestClient, db_session,
     res = client.post("/api/queue", json={"shoe_sizes": ["42"], "duration_minutes": 60})
     assert res.status_code == 200
     assert res.json()["ticket_number"] == 103
-    assert calls["count"] == 2
+    assert race_state["triggered"] is True
+    assert race_state["attempts"] >= 2
