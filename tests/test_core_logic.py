@@ -1,6 +1,7 @@
 from app.bot import normalize_phone
 from app.inventory import calculate_live_inventory
 from app.models import QueueItem, QueueStatus, SkateInventory
+from tests.conftest import today_ticket_day
 
 
 def test_normalize_phone():
@@ -15,8 +16,10 @@ def test_normalize_phone():
 
 def test_ticket_number_allocation(db_session):
     """Перевіряє правильність генерації послідовних номерів талонів (починаючи з 101)."""
+    ticket_day = today_ticket_day()
     # Перший талон
     item1 = QueueItem(
+        ticket_day=ticket_day,
         ticket_number=101,
         phone="380991112233",
         people_count=2,
@@ -31,6 +34,7 @@ def test_ticket_number_allocation(db_session):
     next_number = (last_ticket.ticket_number + 1) if last_ticket else 101
 
     item2 = QueueItem(
+        ticket_day=ticket_day,
         ticket_number=next_number,
         phone="380992223344",
         people_count=1,
@@ -52,6 +56,7 @@ def test_calculate_live_inventory_metrics(db_session):
 
     # Додаємо талон у черзі (просить 2 пари)
     ticket = QueueItem(
+        ticket_day=today_ticket_day(),
         ticket_number=105,
         phone="380995556677",
         people_count=2,
@@ -80,6 +85,7 @@ def test_calculate_live_inventory_metrics(db_session):
 def test_cancellation_comment_formatting(db_session):
     """Перевіряє форматування причини скасування та збереження історії коментарів."""
     ticket = QueueItem(
+        ticket_day=today_ticket_day(),
         ticket_number=106,
         phone="380998889900",
         people_count=1,

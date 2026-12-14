@@ -2,12 +2,14 @@ from datetime import datetime, timedelta, timezone
 
 from app.inventory import revert_unfulfillable_calling_tickets
 from app.models import QueueItem, QueueStatus, SkateInventory
+from tests.conftest import today_ticket_day
 
 
 def test_extend_session_duration(db_session):
     """Перевіряє коректність подовження активної сесії на льоду з урахуванням timezone."""
     now = datetime.now(timezone.utc)
     ticket = QueueItem(
+        ticket_day=today_ticket_day(),
         ticket_number=201,
         phone="380991234567",
         people_count=1,
@@ -44,6 +46,7 @@ def test_extend_session_duration(db_session):
 def test_revert_ticket_workflow_step_backward(db_session):
     """Перевіряє правильність покрокового відкату статусів талона назад."""
     ticket = QueueItem(
+        ticket_day=today_ticket_day(),
         ticket_number=202,
         phone="380997654321",
         people_count=1,
@@ -76,7 +79,9 @@ def test_revert_unfulfillable_multiple_sizes_stock(db_session):
         SkateInventory(size="42 (хокейні)", total_stock=1, maintenance_count=0, is_deleted=False)
     ])
 
+    ticket_day = today_ticket_day()
     ticket1 = QueueItem(
+        ticket_day=ticket_day,
         ticket_number=210,
         phone="380991111111",
         people_count=1,
@@ -85,6 +90,7 @@ def test_revert_unfulfillable_multiple_sizes_stock(db_session):
     )
 
     ticket2 = QueueItem(
+        ticket_day=ticket_day,
         ticket_number=211,
         phone="380992222222",
         people_count=1,

@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from app.api.auth import get_password_hash, verify_kasa1, verify_kasa2
 from app.models import QueueItem, QueueStatus, User
 from main import app
-from tests.conftest import login_as
+from tests.conftest import login_as, today_ticket_day
 
 
 def _seed_staff_users(db_session):
@@ -55,6 +55,7 @@ def test_cancel_ticket_requires_reason_length(client: TestClient, db_session):
     app.dependency_overrides[verify_kasa2] = lambda: True
     try:
         ticket = QueueItem(
+            ticket_day=today_ticket_day(),
             ticket_number=301,
             phone="380990001122",
             people_count=1,
@@ -115,8 +116,10 @@ def test_mass_extend_success_handles_calling_without_called_at(client: TestClien
     _seed_staff_users(db_session)
     app.dependency_overrides[verify_kasa2] = lambda: True
     try:
+        ticket_day = today_ticket_day()
         now = datetime.now(timezone.utc).replace(tzinfo=None)
         served = QueueItem(
+            ticket_day=ticket_day,
             ticket_number=310,
             phone="380991110000",
             people_count=1,
@@ -127,6 +130,7 @@ def test_mass_extend_success_handles_calling_without_called_at(client: TestClien
             session_end=now + timedelta(minutes=60),
         )
         calling = QueueItem(
+            ticket_day=ticket_day,
             ticket_number=311,
             phone="380992220000",
             people_count=1,

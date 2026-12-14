@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from app.api.auth import verify_admin, verify_kasa2
 from app.models import QueueItem, QueueStatus, SkateInventory
 from main import app
+from tests.conftest import today_ticket_day
 
 
 def test_extend_and_revert_via_api(client: TestClient, db_session):
@@ -12,6 +13,7 @@ def test_extend_and_revert_via_api(client: TestClient, db_session):
     try:
         now = datetime.now(timezone.utc)
         item = QueueItem(
+            ticket_day=today_ticket_day(),
             ticket_number=401,
             phone="380991234567",
             people_count=1,
@@ -43,6 +45,7 @@ def test_issue_status_set_and_clear_note(client: TestClient, db_session):
     app.dependency_overrides[verify_kasa2] = lambda: True
     try:
         item = QueueItem(
+            ticket_day=today_ticket_day(),
             ticket_number=402,
             phone="380991234568",
             people_count=1,
@@ -77,6 +80,7 @@ def test_patch_inventory_blocks_below_in_use(client: TestClient, db_session):
         db_session.add(SkateInventory(size="39 (фігурні)", total_stock=3, maintenance_count=0, is_deleted=False))
         db_session.add(
             QueueItem(
+                ticket_day=today_ticket_day(),
                 ticket_number=403,
                 phone="380991234569",
                 people_count=2,

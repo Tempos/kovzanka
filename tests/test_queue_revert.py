@@ -4,6 +4,7 @@ from app.api.auth import verify_kasa2
 from app.inventory import revert_unfulfillable_calling_tickets
 from app.models import QueueItem, QueueStatus, SkateInventory
 from main import app
+from tests.conftest import today_ticket_day
 
 
 def test_revert_unfulfillable_calling_tickets_single_size(db_session):
@@ -11,8 +12,10 @@ def test_revert_unfulfillable_calling_tickets_single_size(db_session):
     inv = SkateInventory(size="28 (фігурні)", total_stock=5, maintenance_count=0, is_deleted=False)
     db_session.add(inv)
 
+    ticket_day = today_ticket_day()
     # 2. Створюємо Талон #1 у статусі ВИКЛИКАЄТЬСЯ (просить 5 пар розміру 28)
     ticket1 = QueueItem(
+        ticket_day=ticket_day,
         ticket_number=101,
         phone="380991112233",
         people_count=5,
@@ -22,6 +25,7 @@ def test_revert_unfulfillable_calling_tickets_single_size(db_session):
 
     # 3. Створюємо Талон #2 у статусі ВИКЛИКАЄТЬСЯ (теж просить 5 пар розміру 28, але їх вже не вистачить)
     ticket2 = QueueItem(
+        ticket_day=ticket_day,
         ticket_number=102,
         phone="380992223344",
         people_count=5,
@@ -55,6 +59,7 @@ def test_websocket_broadcast_on_status_update(client: TestClient, db_session):
     db_session.add(inv)
 
     ticket = QueueItem(
+        ticket_day=today_ticket_day(),
         ticket_number=103,
         phone="380993334455",
         people_count=1,

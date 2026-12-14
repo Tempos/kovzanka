@@ -1,8 +1,10 @@
 import re
 from datetime import datetime, timedelta, timezone
 from typing import List
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -10,7 +12,7 @@ from app.api.auth import verify_kasa1, verify_kasa2, verify_password
 from app.bot import send_telegram_notification, try_send_session_reminder
 from app.db import DBSession, get_db
 from app.inventory import revert_unfulfillable_calling_tickets
-from app.models import QueueItem, QueueStatus, User
+from app.models import DailyTicketCounter, QueueItem, QueueStatus, User
 from app.schemas import (
     CancelTicketRequest,
     CreateQueueRequest,
@@ -28,6 +30,62 @@ ALLOWED_ISSUE_STATUSES = {"warning", "danger"}
 
 LACING_TIME = 5
 DEFAULT_TIME = 60
+TICKET_START_NUMBER = 101
+RINK_LOCAL_TZ = ZoneInfo("Europe/Kyiv")
+
+
+def _local_day_str(now_utc: datetime | None = None) -> str:
+    base_utc = now_utc or datetime.now(timezone.utc)
+    if base_utc.tzinfo is None:
+        base_utc = base_utc.replace(tzinfo=timezone.utc)
+    return base_utc.astimezone(RINK_LOCAL_TZ).date().isoformat()
+
+
+def _today_midnight_utc_naive(now_utc: datetime | None = None) -> datetime:
+    base_utc = now_utc or datetime.now(timezone.utc)
+    if base_utc.tzinfo is None:
+        base_utc = base_utc.replace(tzinfo=timezone.utc)
+    local_now = base_utc.astimezone(RINK_LOCAL_TZ)
+    local_midnight = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
+    return local_midnight.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def _allocate_daily_ticket_number(db: Session, ticket_day: str) -> int:
+    is_mysql = db.get_bind().dialect.name == "mysql"
+    if is_mysql:
+        counter = (
+            db.query(DailyTicketCounter).filter(DailyTicketCounter.ticket_day == ticket_day).with_for_update().first()
+        )
+        if counter is None:
+            max_existing = (
+                db.query(QueueItem.ticket_number)
+                .filter(QueueItem.ticket_day == ticket_day, QueueItem.ticket_number >= TICKET_START_NUMBER)
+                .order_by(QueueItem.ticket_number.desc())
+                .first()
+            )
+            seed_num = max_existing[0] if max_existing else (TICKET_START_NUMBER - 1)
+            counter = DailyTicketCounter(ticket_day=ticket_day, last_ticket_number=seed_num)
+            db.add(counter)
+            db.flush()
+        counter.last_ticket_number = max(TICKET_START_NUMBER - 1, counter.last_ticket_number) + 1
+        return counter.last_ticket_number
+
+    # SQLite: serialize write reservation with BEGIN IMMEDIATE
+    db.execute(text("BEGIN IMMEDIATE"))
+    counter = db.get(DailyTicketCounter, ticket_day)
+    if counter is None:
+        max_existing = (
+            db.query(QueueItem.ticket_number)
+            .filter(QueueItem.ticket_day == ticket_day, QueueItem.ticket_number >= TICKET_START_NUMBER)
+            .order_by(QueueItem.ticket_number.desc())
+            .first()
+        )
+        seed_num = max_existing[0] if max_existing else (TICKET_START_NUMBER - 1)
+        counter = DailyTicketCounter(ticket_day=ticket_day, last_ticket_number=seed_num)
+        db.add(counter)
+        db.flush()
+    counter.last_ticket_number = max(TICKET_START_NUMBER - 1, counter.last_ticket_number) + 1
+    return counter.last_ticket_number
 
 
 def _should_reset_reminder(session_end: datetime | None, now: datetime) -> bool:
@@ -52,7 +110,7 @@ def get_full_queue(db: DBSession):
     active_items = (
         db.query(QueueItem)
         .filter(QueueItem.status.in_([QueueStatus.WAITING, QueueStatus.CALLING, QueueStatus.SERVED]))
-        .order_by(QueueItem.ticket_number.asc())  # стабільний порядок: статус квитка не впливає на позицію
+        .order_by(QueueItem.created_at.asc(), QueueItem.id.asc())
         .all()
     )
 
@@ -124,18 +182,21 @@ async def create_queue_entry(req: CreateQueueRequest, db: DBSession):
                         existing_chat_id = r.telegram_chat_id
                         break
 
-    # 2. Визначаємо наступний номер на основі максимального існуючого в БД (або стартуємо з 101)
-    # Це безпечніше і швидше, ніж ручний цикл із частими IntegrityError
-    last_ticket = db.query(QueueItem).order_by(QueueItem.ticket_number.desc()).first()
-    next_number = (last_ticket.ticket_number + 1) if (last_ticket and last_ticket.ticket_number >= 101) else 101
+    # 2. Атомарно резервуємо наступний номер у межах поточного дня (від локальної півночі, старт з 101)
+    now_utc = datetime.now(timezone.utc)
+    created_at_naive = now_utc.replace(tzinfo=None)
+    ticket_day = _local_day_str(now_utc)
+    next_number = _allocate_daily_ticket_number(db, ticket_day)
 
     item = QueueItem(
+        ticket_day=ticket_day,
         ticket_number=next_number,
         phone=req.phone,
         people_count=len(req.shoe_sizes),
         shoe_sizes=req.shoe_sizes,
         duration_minutes=req.duration_minutes,
         comment=req.comment,
+        created_at=created_at_naive,
         telegram_chat_id=existing_chat_id,
     )
     db.add(item)
@@ -145,19 +206,28 @@ async def create_queue_entry(req: CreateQueueRequest, db: DBSession):
         db.refresh(item)
         await manager.broadcast("QUEUE_UPDATED")
         return item
-    except IntegrityError as e:
+    except IntegrityError:
         db.rollback()
-        # Якщо сталася гонка (двоє касирів клікнули в мілісекунду), беремо абсолютний максимум + 1 повторною спробою
         db.expire_all()
-        last_ticket = db.query(QueueItem).order_by(QueueItem.ticket_number.desc()).first()
-        next_number = (last_ticket.ticket_number + 1) if (last_ticket and last_ticket.ticket_number >= 101) else 101
-
-        item.ticket_number = next_number
-        db.add(item)
+        retry_now = datetime.now(timezone.utc)
+        retry_day = _local_day_str(retry_now)
+        retry_number = _allocate_daily_ticket_number(db, retry_day)
+        retry_item = QueueItem(
+            ticket_day=retry_day,
+            ticket_number=retry_number,
+            phone=req.phone,
+            people_count=len(req.shoe_sizes),
+            shoe_sizes=req.shoe_sizes,
+            duration_minutes=req.duration_minutes,
+            comment=req.comment,
+            created_at=retry_now.replace(tzinfo=None),
+            telegram_chat_id=existing_chat_id,
+        )
+        db.add(retry_item)
         db.commit()
-        db.refresh(item)
+        db.refresh(retry_item)
         await manager.broadcast("QUEUE_UPDATED")
-        return item
+        return retry_item
 
 
 @router.post("/queue/{item_id}/cancel", response_model=QueueItemResponse, dependencies=[Depends(verify_kasa2)])

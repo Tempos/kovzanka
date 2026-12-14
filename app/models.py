@@ -2,9 +2,16 @@ import enum
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import JSON, Boolean, Column, DateTime, Enum, Integer, String, Text
+from sqlalchemy import JSON, Boolean, Column, DateTime, Enum, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+KYIV_TZ = ZoneInfo("Europe/Kyiv")
+
+
+def _default_ticket_day() -> str:
+    return datetime.now(timezone.utc).astimezone(KYIV_TZ).strftime("%Y-%m-%d")
 
 
 class Base(DeclarativeBase):
@@ -36,6 +43,13 @@ class SkateInventory(Base):
         self.maintenance_count = maintenance_count
 
 
+class DailyTicketCounter(Base):
+    __tablename__ = "daily_ticket_counters"
+
+    ticket_day: Mapped[str] = mapped_column(String(10), primary_key=True)
+    last_ticket_number: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
+
+
 class QueueStatus(str, enum.Enum):
     WAITING = "ЧЕКАЄ"
     CALLING = "ВИКЛИКАЄТЬСЯ"
@@ -46,9 +60,15 @@ class QueueStatus(str, enum.Enum):
 
 class QueueItem(Base):
     __tablename__ = "queue"
+    __table_args__ = (
+        UniqueConstraint("ticket_day", "ticket_number", name="uq_queue_ticket_day_number"),
+        Index("ix_queue_created_at_ticket_number", "created_at", "ticket_number"),
+        Index("ix_queue_ticket_day_number", "ticket_day", "ticket_number"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    ticket_number: Mapped[int] = mapped_column(Integer, index=True, nullable=False, unique=True)
+    ticket_day: Mapped[str] = mapped_column(String(10), index=True, nullable=False, default=_default_ticket_day)
+    ticket_number: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
     tracking_token: Mapped[str] = mapped_column(String(64), unique=True, default=lambda: str(uuid.uuid4())[:8])
     phone: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     people_count: Mapped[int] = mapped_column(Integer)

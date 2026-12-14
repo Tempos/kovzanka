@@ -2,7 +2,7 @@ from fastapi.testclient import TestClient
 
 from app.api.auth import get_password_hash
 from app.models import QueueItem, QueueStatus, SkateInventory, User
-from tests.conftest import login_as
+from tests.conftest import login_as, today_ticket_day
 
 
 def _seed_users_and_stock(db_session):
@@ -65,6 +65,7 @@ def test_admin_cannot_lower_total_stock_below_in_use(client: TestClient, db_sess
     _seed_users_and_stock(db_session)
     db_session.add(
         QueueItem(
+            ticket_day=today_ticket_day(),
             ticket_number=501,
             phone="380991234567",
             people_count=2,

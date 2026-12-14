@@ -146,6 +146,7 @@ def _serialize_ticket_row(item: QueueItem, now_utc: datetime) -> dict:
     return {
         "id": item.id,
         "ticket_number": item.ticket_number,
+        "tracking_token": item.tracking_token,
         "phone": item.phone or "",
         "people_count": item.people_count or len(sizes),
         "shoe_sizes": sizes,
@@ -584,7 +585,15 @@ def build_statistics(
     size_analysis = _build_size_analysis(items, all_active_items, inventory_rows, live_inventory, overdue_pairs_by_key)
 
     tickets_list = [
-        _serialize_ticket_row(item, now_utc) for item in sorted(items, key=lambda x: x.ticket_number, reverse=True)
+        _serialize_ticket_row(item, now_utc)
+        for item in sorted(
+            items,
+            key=lambda x: (
+                _as_utc(x.created_at) or datetime.min.replace(tzinfo=timezone.utc),
+                x.id,
+            ),
+            reverse=True,
+        )
     ]
 
     return {
