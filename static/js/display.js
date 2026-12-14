@@ -17,8 +17,8 @@ function displayApp() {
         hideOnIce: false,
         isFullscreen: false,
         now: Date.now(),
-        showQr: false,
-        _prevFloatingQrNeeded: null,
+        showQr: true,
+        qrManuallyHidden: false,
 
         get autoHideEmpty() { return this.dynamicBlocks },
 
@@ -27,30 +27,6 @@ function displayApp() {
         get waitingItems() { return this.queue.filter(item => item.status === "ЧЕКАЄ") },
         get servedItems() { return this.queue.filter(item => item.status === "ОБСЛУГОВУЄТЬСЯ") },
         get wsStatus() { return getWsStatus(this.wsConnected) },
-
-        get maxTopRows() {
-            const prop = this.isFullscreen ? "--fs-top-rows" : "--top-rows"
-            const raw = getComputedStyle(document.body).getPropertyValue(prop).trim()
-            const parsed = parseInt(raw, 10)
-            return Number.isFinite(parsed) && parsed > 0 ? parsed : 4
-        },
-
-        get callingRowsCount() {
-            if (!this.showCalling || this.callingItems.length === 0) return 0
-            const tilesEl = document.querySelector('.top-sections-wrapper > div[x-show="showCalling"] .ak-tiles')
-            if (!tilesEl) return 0
-            const tiles = Array.from(tilesEl.children).filter(el => el.getBoundingClientRect().height > 0)
-            if (tiles.length === 0) return 0
-            const rowTops = new Set(tiles.map(el => Math.round(el.getBoundingClientRect().top)))
-            return rowTops.size
-        },
-
-        get hasEmbeddedQr() {
-            if (!this.showCalling) return false
-            if (!this.dynamicBlocks && this.callingItems.length === 0) {return this.maxTopRows > 0}
-            if (this.callingItems.length === 0) return false
-            return this.callingRowsCount < this.maxTopRows
-        },
 
         get showCalling() {
             if (this.hideCalling) return false
@@ -90,27 +66,13 @@ function displayApp() {
             try {
                 localStorage.setItem(STORAGE_KEY, String(this.dynamicBlocks))
             } catch (e) {}
-            this.syncFloatingQr()
         },
 
-        syncFloatingQr() {
-            requestAnimationFrame(() => {
-                if (!this.dynamicBlocks) {
-                    const needsFloatingQr = !this.hasEmbeddedQr
-                    if (needsFloatingQr !== this._prevFloatingQrNeeded) {
-                        this.showQr = needsFloatingQr
-                        this._prevFloatingQrNeeded = needsFloatingQr
-                    }
-                    return
-                }
-                const isCallingEmpty = this.callingItems.length === 0
-                const needsFloatingQr = isCallingEmpty || !this.hasEmbeddedQr
-
-                if (needsFloatingQr !== this._prevFloatingQrNeeded) {
-                    this.showQr = needsFloatingQr
-                    this._prevFloatingQrNeeded = needsFloatingQr
-                }
-            })
+        // --- FLOATING QR ---
+        hideFloatingQr() {this.qrManuallyHidden = true; this.showQr = false},
+        toggleFloatingQr() {
+            this.showQr = !this.showQr
+            this.qrManuallyHidden = !this.showQr
         },
 
         // --- FULLSCREEN MODE ---
@@ -127,6 +89,8 @@ function displayApp() {
                 document.documentElement.requestFullscreen().catch(err => { console.error("Error attempting to enable full-screen mode:", err) })
             } else if (document.exitFullscreen) { document.exitFullscreen() }
         },
+
+        // --- PEOPLE COUNTERS ---
         getItemPeopleCount(item) {
             if (!item) return 1
             const sizes = item.shoe_sizes
@@ -154,14 +118,7 @@ function displayApp() {
             window.addEventListener("storage", (event) => {
                 if (event.key !== STORAGE_KEY || event.newValue === null) return
                 this.dynamicBlocks = event.newValue === "true"
-                this.syncFloatingQr()
             })
-
-            const origFetchQueue = this.fetchQueue.bind(this)
-            this.fetchQueue = async () => {
-                await origFetchQueue()
-                this.syncFloatingQr()
-            }
 
             this.fetchQueue()
             setInterval(() => { this.now = Date.now() }, 1000)
@@ -170,11 +127,9 @@ function displayApp() {
             this.syncFullscreenClass()
             document.addEventListener("fullscreenchange", () => {
                 this.syncFullscreenClass()
-                this.syncFloatingQr()
             })
             window.addEventListener("resize", () => {
                 this.syncFullscreenClass()
-                this.syncFloatingQr()
             })
         },
     }
