@@ -12,6 +12,7 @@ function dbAdmin() {
         search: '',
         loading: false,
         rowsRequestSeq: 0,
+        sqlRequestSeq: 0,
         editingRow: null,
         editingPk: null,
         editForm: {},
@@ -26,38 +27,29 @@ function dbAdmin() {
         sqlTruncated: false,
         allSqlRows: [],
 
-        get rangeLabel() {
-            return getPageRangeLabel(this.totalRows, this.page, this.limit);
-        },
-        get visiblePages() {
-            return getVisiblePages(this.page, this.totalPages);
-        },
+        get rangeLabel() {return getPageRangeLabel(this.totalRows, this.page, this.limit);},
+        get visiblePages() {return getVisiblePages(this.page, this.totalPages);},
 
         notify(message, type = 'success') {
             this.toast = {message, type};
-            setTimeout(() => {
-                if (this.toast.message === message) this.toast.message = '';
-            }, 4000);
+            setTimeout(() => {if (this.toast.message === message) this.toast.message = '';}, 4000);
         },
 
         async init() {
             await this.loadTables();
-            if (this.tables.length > 0) {
-                await this.selectTable(this.tables[0].name);
-            }
+            if (this.tables.length > 0) {await this.selectTable(this.tables[0].name);}
         },
 
         setMode(nextMode) {
             this.mode = nextMode;
             if (nextMode === 'search') {
+                this.sqlRequestSeq++;
                 this.isCustomQueryResult = false;
                 this.sqlTruncated = false;
                 this.allSqlRows = [];
                 if (this.activeTable && this.activeTable.name !== 'SQL результат') {
-                    void this.loadRows();
-                } else if (this.tables.length > 0) {
-                    void this.selectTable(this.tables[0].name);
-                }
+                    void this.loadRows()
+                } else if (this.tables.length > 0) {void this.selectTable(this.tables[0].name);}
             }
         },
 
@@ -76,16 +68,14 @@ function dbAdmin() {
                     try {
                         const err = await res.json();
                         if (err.detail) detail = err.detail;
-                    } catch (_) {
-                    }
+                    } catch (_) {}
                     this.notify(`Не вдалося завантажити таблиці: ${detail}`, 'error');
                 }
-            } catch (e) {
-                this.notify(`Помилка мережі: ${e.message}`, 'error');
-            }
+            } catch (e) {this.notify(`Помилка мережі: ${e.message}`, 'error');}
         },
 
         async selectTable(name) {
+            this.sqlRequestSeq++;
             this.isCustomQueryResult = false;
             this.sqlTruncated = false;
             this.allSqlRows = [];
@@ -97,9 +87,7 @@ function dbAdmin() {
 
         async changeLimit() {
             const parsed = Number(this.limit);
-            if (!Number.isFinite(parsed) || parsed <= 0) {this.limit = 50;
-            } else if (parsed > 200) {this.limit = 200;
-            } else {this.limit = parsed;}
+            if (!Number.isFinite(parsed) || parsed <= 0) {this.limit = 50} else if (parsed > 200) {this.limit = 200} else {this.limit = parsed}
             this.totalPages = getTotalPages(this.totalRows, this.limit);
             await this.goToPage(1);
         },
@@ -109,8 +97,8 @@ function dbAdmin() {
             this.page = clampPage(targetPage, maxP);
             this.totalPages = maxP;
             if (this.isCustomQueryResult) {
-                this.rows = getPageSlice(this.allSqlRows, this.page, this.limit);
-                return;
+                this.rows = getPageSlice(this.allSqlRows, this.page, this.limit)
+                return
             }
             await this.loadRows();
         },
@@ -155,6 +143,8 @@ function dbAdmin() {
 
         async runSql() {
             if (!this.sqlQuery.trim()) return;
+            const reqSeq = ++this.sqlRequestSeq;
+            const reqMode = this.mode;
             this.sqlRunning = true;
             this.loading = true;
             try {
@@ -165,7 +155,9 @@ function dbAdmin() {
                     body: JSON.stringify({sql: this.sqlQuery, read_only: this.sqlReadOnly}),
                 });
                 const data = await res.json();
-                if (!res.ok) {this.notify(data.detail || 'Помилка виконання SQL', 'error');
+                if (reqSeq !== this.sqlRequestSeq || this.mode !== 'sql' || reqMode !== 'sql') {return;}
+                if (!res.ok) {
+                    this.notify(data.detail || 'Помилка виконання SQL', 'error');
                 } else if (data.kind === 'rows') {
                     this.rowsRequestSeq++;
                     this.isCustomQueryResult = true;
@@ -179,17 +171,25 @@ function dbAdmin() {
                     if (this.sqlTruncated) {
                         this.notify(
                             `Отримано рядків: ${this.totalRows} (результат обрізано сервером — додайте LIMIT/OFFSET або уточніть запит)`,
-                            'error'
+                            'error',
                         );
                     } else {this.notify(`Отримано рядків: ${this.totalRows}`);}
                 } else {
                     this.sqlTruncated = false;
                     this.notify(data.message || 'Запит виконано');
                     await this.loadTables();
-                    if (this.activeTable && !this.isCustomQueryResult) {await this.loadRows();}
+                    if (reqSeq === this.sqlRequestSeq && this.mode === 'sql' && this.activeTable && !this.isCustomQueryResult) {
+                        await this.loadRows();
+                    }
                 }
-            } catch (e) {this.notify(`Помилка мережі: ${e.message}`, 'error');
-            } finally {this.sqlRunning = false; this.loading = false;}
+            } catch (e) {
+                if (reqSeq === this.sqlRequestSeq && this.mode === 'sql') {this.notify(`Помилка мережі: ${e.message}`, 'error')}
+            } finally {
+                if (reqSeq === this.sqlRequestSeq) {
+                    this.sqlRunning = false
+                    this.loading = false
+                }
+            }
         },
 
         getRowPk(row) {
