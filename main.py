@@ -27,6 +27,36 @@ from app.limiter import limiter
 from app.models import Base
 
 
+def _drop_mysql_ticket_number_unique_indexes(conn) -> None:
+    if not (db_name:= conn.execute(text("SELECT DATABASE()")).scalar()):
+        return
+
+    rows = conn.execute(
+        text(
+            """
+            SELECT DISTINCT s.INDEX_NAME
+            FROM information_schema.STATISTICS s
+            LEFT JOIN information_schema.TABLE_CONSTRAINTS tc
+                ON tc.TABLE_SCHEMA = s.TABLE_SCHEMA
+                AND tc.TABLE_NAME = s.TABLE_NAME
+                AND tc.CONSTRAINT_NAME = s.INDEX_NAME
+                AND tc.CONSTRAINT_TYPE = 'UNIQUE'
+            WHERE s.TABLE_SCHEMA = :db_name
+              AND s.TABLE_NAME = 'queue'
+              AND s.COLUMN_NAME = 'ticket_number'
+              AND s.NON_UNIQUE = 0
+              AND s.INDEX_NAME != 'PRIMARY'
+            """
+        ),
+        {"db_name": db_name},
+    ).fetchall()
+
+    for (idx_name,) in rows:
+        safe_idx = idx_name.replace("`", "``")
+        conn.execute(text(f"ALTER TABLE `queue` DROP INDEX `{safe_idx}`;"))
+        print(f"[DB MIGRATION] Видалено унікальний індекс queue.{safe_idx} для щоденного скидання номерів.")
+
+
 def ensure_columns():
     inspector = inspect(engine)
     is_mysql = engine.dialect.name == "mysql"
@@ -74,6 +104,21 @@ def ensure_columns():
                 if not is_nullable:
                     conn.execute(text("ALTER TABLE queue MODIFY COLUMN phone TEXT NULL;"))
                     print("[DB MIGRATION] Знято NOT NULL з колонки queue.phone (MySQL).")
+
+            if is_mysql:
+                _drop_mysql_ticket_number_unique_indexes(conn)
+            else:
+                unique_ticket_indexes = [
+                    idx["name"]
+                    for idx in inspector.get_indexes("queue")
+                    if idx.get("unique") and idx.get("column_names") == ["ticket_number"]
+                ]
+                if unique_ticket_indexes:
+                    print(
+                        "[DB WARNING] SQLite таблиця queue містить унікальний індекс на ticket_number "
+                        f"({', '.join(filter(None, unique_ticket_indexes))}). "
+                        "Для існуючої SQLite БД пересоздайте таблицю queue без UNIQUE на ticket_number."
+                    )
 
 
 def init_default_users(db: SessionLocal):

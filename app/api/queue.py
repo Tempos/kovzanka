@@ -1,6 +1,7 @@
 import re
 from datetime import datetime, timedelta, timezone
 from typing import List
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from sqlalchemy.exc import IntegrityError
@@ -28,6 +29,29 @@ ALLOWED_ISSUE_STATUSES = {"warning", "danger"}
 
 LACING_TIME = 5
 DEFAULT_TIME = 60
+TICKET_START_NUMBER = 101
+RINK_LOCAL_TZ = ZoneInfo("Europe/Kyiv")
+
+
+def _today_midnight_utc_naive(now_utc: datetime | None = None) -> datetime:
+    base_utc = now_utc or datetime.now(timezone.utc)
+    if base_utc.tzinfo is None:
+        base_utc = base_utc.replace(tzinfo=timezone.utc)
+    local_now = base_utc.astimezone(RINK_LOCAL_TZ)
+    local_midnight = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
+    return local_midnight.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def _next_daily_ticket_number(db: Session, today_start_utc: datetime) -> int:
+    last_ticket = (
+        db.query(QueueItem)
+        .filter(QueueItem.created_at >= today_start_utc)
+        .order_by(QueueItem.ticket_number.desc())
+        .first()
+    )
+    if last_ticket and last_ticket.ticket_number >= TICKET_START_NUMBER:
+        return last_ticket.ticket_number + 1
+    return TICKET_START_NUMBER
 
 
 def _should_reset_reminder(session_end: datetime | None, now: datetime) -> bool:
@@ -124,10 +148,10 @@ async def create_queue_entry(req: CreateQueueRequest, db: DBSession):
                         existing_chat_id = r.telegram_chat_id
                         break
 
-    # 2. Визначаємо наступний номер на основі максимального існуючого в БД (або стартуємо з 101)
-    # Це безпечніше і швидше, ніж ручний цикл із частими IntegrityError
-    last_ticket = db.query(QueueItem).order_by(QueueItem.ticket_number.desc()).first()
-    next_number = (last_ticket.ticket_number + 1) if (last_ticket and last_ticket.ticket_number >= 101) else 101
+    # 2. Визначаємо наступний номер у межах поточного дня (від локальної півночі, старт з 101)
+    now_utc = datetime.now(timezone.utc)
+    today_start_utc = _today_midnight_utc_naive(now_utc)
+    next_number = _next_daily_ticket_number(db, today_start_utc)
 
     item = QueueItem(
         ticket_number=next_number,
@@ -136,6 +160,7 @@ async def create_queue_entry(req: CreateQueueRequest, db: DBSession):
         shoe_sizes=req.shoe_sizes,
         duration_minutes=req.duration_minutes,
         comment=req.comment,
+        created_at=now_utc.replace(tzinfo=None),
         telegram_chat_id=existing_chat_id,
     )
     db.add(item)
@@ -145,14 +170,10 @@ async def create_queue_entry(req: CreateQueueRequest, db: DBSession):
         db.refresh(item)
         await manager.broadcast("QUEUE_UPDATED")
         return item
-    except IntegrityError as e:
+    except IntegrityError:
         db.rollback()
-        # Якщо сталася гонка (двоє касирів клікнули в мілісекунду), беремо абсолютний максимум + 1 повторною спробою
         db.expire_all()
-        last_ticket = db.query(QueueItem).order_by(QueueItem.ticket_number.desc()).first()
-        next_number = (last_ticket.ticket_number + 1) if (last_ticket and last_ticket.ticket_number >= 101) else 101
-
-        item.ticket_number = next_number
+        item.ticket_number = _next_daily_ticket_number(db, _today_midnight_utc_naive())
         db.add(item)
         db.commit()
         db.refresh(item)
