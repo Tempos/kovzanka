@@ -110,8 +110,9 @@ def test_subsequent_tickets_same_day_after_reset_keep_incrementing(client: TestC
 
 
 def test_create_queue_retries_on_integrity_error(client: TestClient, db_session, monkeypatch):
-    # Seed #101 for today, then force first commit() to raise IntegrityError so retry picks #102
-    _seed_ticket(db_session, 101, datetime.now(timezone.utc).replace(tzinfo=None))
+    # Seed #101 for today; #102 will be assigned first, then claimed concurrently before retry.
+    now_utc_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+    _seed_ticket(db_session, 101, now_utc_naive)
 
     original_commit = Session.commit
     calls = {"count": 0}
@@ -119,6 +120,18 @@ def test_create_queue_retries_on_integrity_error(client: TestClient, db_session,
     def flaky_commit(self):
         calls["count"] += 1
         if calls["count"] == 1:
+            # Simulate another ticket claiming #102 before this commit fails.
+            self.add(
+                QueueItem(
+                    ticket_number=102,
+                    people_count=1,
+                    shoe_sizes=["40"],
+                    duration_minutes=60,
+                    status=QueueStatus.WAITING,
+                    created_at=now_utc_naive,
+                )
+            )
+            original_commit(self)
             raise IntegrityError("simulated race", params=None, orig=Exception("duplicate"))
         return original_commit(self)
 
@@ -126,5 +139,5 @@ def test_create_queue_retries_on_integrity_error(client: TestClient, db_session,
 
     res = client.post("/api/queue", json={"shoe_sizes": ["42"], "duration_minutes": 60})
     assert res.status_code == 200
-    assert res.json()["ticket_number"] == 102
+    assert res.json()["ticket_number"] == 103
     assert calls["count"] == 2

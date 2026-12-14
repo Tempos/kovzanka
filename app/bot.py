@@ -3,6 +3,7 @@ import contextlib
 import logging
 import os
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import requests
 from telegram import Bot, KeyboardButton, ReplyKeyboardMarkup, Update
@@ -13,6 +14,8 @@ from app.models import QueueItem, QueueStatus
 
 logger = logging.getLogger(__name__)
 
+RINK_TZ = ZoneInfo("Europe/Kyiv")
+
 _application = None
 _reminder_task: asyncio.Task | None = None
 
@@ -22,6 +25,18 @@ def normalize_phone(phone: str) -> str:
         digits = "".join(filter(str.isdigit, phone))
         return digits[-9:] if len(digits) >= 9 else digits
     return ""
+
+
+def _format_ticket_status_url(base_url: str, item: QueueItem) -> str:
+    created_dt = item.created_at
+    if created_dt:
+        if created_dt.tzinfo is None:
+            created_dt = created_dt.replace(tzinfo=timezone.utc)
+        day_param = f"&day={created_dt.astimezone(RINK_TZ).date().isoformat()}"
+    else:
+        day_param = ""
+    token_param = f"&token={item.tracking_token}" if getattr(item, "tracking_token", None) else ""
+    return f"{base_url}/status?ticket={item.ticket_number}{day_param}{token_param}"
 
 
 async def send_telegram_notification(chat_id: str, text: str):
@@ -128,6 +143,7 @@ async def _handle_my_tickets(update: Update, chat_id: str, db):
                 ]
             ),
         )
+        .order_by(QueueItem.created_at.asc(), QueueItem.id.asc())
         .all()
     )
 
@@ -140,7 +156,7 @@ async def _handle_my_tickets(update: Update, chat_id: str, db):
     response_lines = ["🎟️ *Ваші активні талони:*"]
     for item in items:
         status_emoji = _get_friendly_status(item.status)
-        ticket_url = f"{base_url}/status?ticket={item.ticket_number}"
+        ticket_url = _format_ticket_status_url(base_url, item)
         response_lines.append(
             f"• [Талон #{item.ticket_number}]({ticket_url}) — Статус: {status_emoji} (Людей: {item.people_count})"
         )
@@ -168,6 +184,7 @@ async def _handle_ice_time(update: Update, chat_id: str, db):
             QueueItem.telegram_chat_id == chat_id,
             QueueItem.status.in_([QueueStatus.SERVED, "SERVED", "ОБСЛУГОВУЄТЬСЯ"]),
         )
+        .order_by(QueueItem.created_at.asc(), QueueItem.id.asc())
         .all()
     )
 
@@ -181,7 +198,7 @@ async def _handle_ice_time(update: Update, chat_id: str, db):
     response_lines = ["⏱️ *Залишок часу на льоду:*"]
 
     for item in items:
-        ticket_url = f"{base_url}/status?ticket={item.ticket_number}"
+        ticket_url = _format_ticket_status_url(base_url, item)
 
         if item.session_end:
             end_time = item.session_end

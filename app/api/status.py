@@ -1,4 +1,7 @@
-from fastapi import APIRouter, HTTPException
+from datetime import datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.db import DBSession
@@ -7,6 +10,17 @@ from app.models import QueueItem, QueueStatus, SkateInventory
 from app.schemas import UserStatusResponse
 
 router = APIRouter(prefix="/api", tags=["API Endpoints"])
+
+RINK_TZ = ZoneInfo("Europe/Kyiv")
+
+
+def _day_bounds_utc_naive(target_day) -> tuple[datetime, datetime]:
+    start_local = datetime.combine(target_day, time.min, tzinfo=RINK_TZ)
+    end_local = start_local + timedelta(days=1)
+    return (
+        start_local.astimezone(timezone.utc).replace(tzinfo=None),
+        end_local.astimezone(timezone.utc).replace(tzinfo=None),
+    )
 
 
 @router.get("/public/status/{tracking_token}", response_model=UserStatusResponse)
@@ -29,13 +43,45 @@ def get_user_status(tracking_token: str, db: DBSession):
 
 
 @router.get("/public/status/ticket/{ticket}", response_model=UserStatusResponse)
-def get_user_status_by_ticket(ticket: int, db: DBSession):
-    if not (item := (db.query(QueueItem).filter(QueueItem.ticket_number == ticket).first())):
+def get_user_status_by_ticket(
+    ticket: int,
+    db: DBSession,
+    day: str | None = Query(None, description="Local rink date YYYY-MM-DD"),
+    token: str | None = Query(None, description="Optional tracking_token disambiguator"),
+):
+    query = db.query(QueueItem).filter(QueueItem.ticket_number == ticket)
+    if token:
+        query = query.filter(QueueItem.tracking_token == token)
+
+    if day:
+        try:
+            target_date = datetime.strptime(day.strip(), "%Y-%m-%d").date()
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Невірний формат дати (очікується YYYY-MM-DD)") from exc
+    else:
+        target_date = datetime.now(timezone.utc).astimezone(RINK_TZ).date()
+
+    start_utc, end_utc = _day_bounds_utc_naive(target_date)
+    item = (
+        query.filter(QueueItem.created_at >= start_utc, QueueItem.created_at < end_utc)
+        .order_by(QueueItem.created_at.desc(), QueueItem.id.desc())
+        .first()
+    )
+    if not item:
         raise HTTPException(status_code=404, detail="Запис не знайдено")
 
     position = 0
     if item.status == QueueStatus.WAITING:
-        position = db.query(QueueItem).filter(QueueItem.status == QueueStatus.WAITING, QueueItem.id < item.id).count()
+        position = (
+            db.query(QueueItem)
+            .filter(
+                QueueItem.status == QueueStatus.WAITING,
+                QueueItem.created_at >= start_utc,
+                QueueItem.created_at < end_utc,
+                QueueItem.id < item.id,
+            )
+            .count()
+        )
 
     estimated_wait = _calculate_ticket_wait_time(item, db, position)
 
