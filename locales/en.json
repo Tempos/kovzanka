@@ -1,0 +1,48 @@
+{
+  "common": {
+    "ticket_number": "Ticket #{number}",
+    "people_count": "{count} guests",
+    "minutes_short": "{minutes} min"
+  },
+  "status": {
+    "WAITING": "WAITING",
+    "CALLING": "CALLING",
+    "SERVED": "ON ICE",
+    "RETURNED": "RETURNED",
+    "CANCELLED": "CANCELLED"
+  },
+  "payment": {
+    "pay_now": "Pay now",
+    "paid": "Paid",
+    "pending": "Payment pending",
+    "failed": "Payment failed",
+    "refunded": "Refunded"
+  },
+  "bot": {
+    "btn_my_tickets": "🎟️ My tickets",
+    "btn_ice_time": "⏱️ Ice time",
+    "btn_update_phone": "📱 Update phone number",
+    "btn_share_phone": "📱 Share phone number",
+    "btn_share_new_phone": "📱 Share new phone number",
+    "welcome": "Welcome to Akula Mama ice rink! ⛸️ Tap the button below to link your phone number with the bot.",
+    "phone_linked_tickets": "✅ Success! Your phone number is linked to ticket(s): #{tickets}.",
+    "phone_saved": "✅ Phone number saved! As soon as you check in at the cashier, notifications will arrive here.",
+    "status": {
+      "WAITING": "⏳ Waiting",
+      "CALLING": "🔔 Calling",
+      "SERVED": "⛸️ On ice"
+    },
+    "no_active_tickets": "📭 You have no active tickets right now.",
+    "my_tickets_header": "🎟️ *Your active tickets:*",
+    "ticket_line": "• [Ticket #{number}]({url}) — Status: {status} (Guests: {people})",
+    "no_active_ice_sessions": "⛸️ You have no active sessions on the ice right now.",
+    "ice_time_header": "⏱️ *Remaining ice time:*",
+    "time_remaining_fmt": "{mins}m {secs}s",
+    "ice_time_remaining": "• [Ticket #{number}]({url}) — *{time_str}* remaining",
+    "ice_time_expired": "• [Ticket #{number}]({url}) — ⏱️ Session time is up!",
+    "ice_time_not_started": "• [Ticket #{number}]({url}) — session timer has not been started by the cashier yet.",
+    "update_phone_prompt": "Tap the button below to update your contact phone number:",
+    "use_menu_prompt": "Please use the menu buttons below:",
+    "session_ending_soon": "⏱️ Reminder! Less than 5 minutes left on the ice for ticket **#{number}** (plus 5 min to unlace skates)."
+  }
+}

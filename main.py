@@ -9,7 +9,7 @@ load_dotenv(override=True)
 from fastapi import Cookie, FastAPI, HTTPException, Request
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.openapi.utils import get_openapi
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -21,6 +21,14 @@ from app.api.auth import get_password_hash
 from app.api.db_admin import set_event_loop
 from app.bot import init_telegram_bot, stop_telegram_bot
 from app.db import SessionLocal, engine
+from app.i18n import (
+    DEFAULT_LOCALE,
+    LOCALE_COOKIE_NAME,
+    SUPPORTED_LOCALES,
+    load_catalog,
+    normalize_locale,
+    resolve_locale,
+)
 from app.inventory import init_inventory_db
 from app.limiter import limiter
 from app.models import Base, User
@@ -123,7 +131,8 @@ def _rebuild_sqlite_queue_without_ticket_unique(conn) -> None:
         session_start DATETIME,
         session_end DATETIME,
         telegram_chat_id VARCHAR(64),
-        reminder_sent BOOLEAN NOT NULL
+        reminder_sent BOOLEAN NOT NULL,
+        locale VARCHAR(8) DEFAULT 'uk'
     );
     """
 
@@ -218,6 +227,10 @@ def ensure_columns():
                 conn.execute(text(f"ALTER TABLE queue ADD COLUMN returned_at {dt_sql} DEFAULT NULL;"))
                 print("[DB MIGRATION] Додано колонку returned_at до таблиці queue.")
 
+            if "locale" not in queue_cols:
+                conn.execute(text("ALTER TABLE queue ADD COLUMN locale VARCHAR(8) DEFAULT 'uk';"))
+                print("[DB MIGRATION] Додано колонку locale до таблиці queue.")
+
             if is_mysql and (phone_col := queue_cols.get("phone")):
                 is_nullable = (
                     phone_col["nullable"] if isinstance(phone_col, dict) else getattr(phone_col, "nullable", True)
@@ -288,6 +301,36 @@ app = FastAPI(
 )
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
+
+
+@app.middleware("http")
+async def i18n_middleware(request: Request, call_next):
+    locale = resolve_locale(request)
+    request.state.locale = locale
+    response = await call_next(request)
+
+    query_lang = normalize_locale(request.query_params.get("lang"))
+    if query_lang and request.cookies.get(LOCALE_COOKIE_NAME) != query_lang:
+        response.set_cookie(
+            key=LOCALE_COOKIE_NAME,
+            value=query_lang,
+            max_age=60 * 60 * 24 * 365,
+            httponly=False,
+            samesite="lax",
+        )
+    return response
+
+
+@app.get("/api/i18n/{locale}.json", include_in_schema=False)
+def get_i18n_catalog(locale: str):
+    normalized = normalize_locale(locale) or DEFAULT_LOCALE
+    if normalized not in SUPPORTED_LOCALES:
+        normalized = DEFAULT_LOCALE
+    catalog = load_catalog(normalized)
+    return JSONResponse(
+        content=catalog,
+        headers={"Cache-Control": "public, max-age=300"},
+    )
 
 
 @app.get("/openapi.json", include_in_schema=False)

@@ -10,6 +10,7 @@ from telegram import Bot, KeyboardButton, ReplyKeyboardMarkup, Update
 from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandler, filters
 
 from app.db import SessionLocal
+from app.i18n import DEFAULT_LOCALE, normalize_locale, t
 from app.models import QueueItem, QueueStatus
 
 logger = logging.getLogger(__name__)
@@ -18,6 +19,12 @@ RINK_TZ = ZoneInfo("Europe/Kyiv")
 
 _application = None
 _reminder_task: asyncio.Task | None = None
+
+
+def _item_locale(item: QueueItem | None) -> str:
+    if item is None:
+        return DEFAULT_LOCALE
+    return normalize_locale(getattr(item, "locale", None)) or DEFAULT_LOCALE
 
 
 def normalize_phone(phone: str) -> str:
@@ -55,19 +62,23 @@ async def send_telegram_notification(chat_id: str, text: str):
         logger.error(f"Failed to send Telegram notification to {chat_id}: {e}", exc_info=True)
 
 
-def get_main_menu_keyboard():
+def get_main_menu_keyboard(locale: str = DEFAULT_LOCALE):
     keyboard = [
-        [KeyboardButton("🎟️ Мої талони"), KeyboardButton("⏱️ Час на льоду")],
-        [KeyboardButton("📱 Оновити номер телефону")],
+        [
+            KeyboardButton(t("bot.btn_my_tickets", locale=locale)),
+            KeyboardButton(t("bot.btn_ice_time", locale=locale)),
+        ],
+        [KeyboardButton(t("bot.btn_update_phone", locale=locale))],
     ]
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     logger.info(f"Received /start from user: {update.effective_user.id}")
-    button = KeyboardButton("📱 Поділитися номером телефону", request_contact=True)
+    locale = normalize_locale(getattr(update.effective_user, "language_code", None)) or DEFAULT_LOCALE
+    button = KeyboardButton(t("bot.btn_share_phone", locale=locale), request_contact=True)
     reply_markup = ReplyKeyboardMarkup([[button]], resize_keyboard=True, one_time_keyboard=True)
-    text = "Вітаємо у ковзанці «Акула Мама»! ⛸️ Натисніть кнопку нижче, щоб зв'язати свій номер телефону з ботом."
+    text = t("bot.welcome", locale=locale)
     await update.message.reply_text(text, reply_markup=reply_markup)
 
 
@@ -80,6 +91,7 @@ async def contact_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     chat_id = str(update.effective_chat.id)
     norm_phone = normalize_phone(contact.phone_number)
+    user_locale = normalize_locale(getattr(update.effective_user, "language_code", None)) or DEFAULT_LOCALE
     logger.info(f"Normalized phone from Telegram: {norm_phone}, Chat ID: {chat_id}")
 
     db = SessionLocal()
@@ -102,32 +114,36 @@ async def contact_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         logger.info(f"Successfully matched and linked tickets: {matched_tickets}")
 
         if matched_tickets:
-            text = f"✅ Успішно! Ваш номер зв'язано з талоном(ами): #{', '.join(matched_tickets)}."
+            text = t("bot.phone_linked_tickets", locale=user_locale, tickets=", ".join(matched_tickets))
         else:
-            text = "✅ Номер збережено! Щойно ви зареєструєтесь на касі, сповіщення надходитимуть сюди."
-        await update.message.reply_text(text, reply_markup=get_main_menu_keyboard())
+            text = t("bot.phone_saved", locale=user_locale)
+        await update.message.reply_text(text, reply_markup=get_main_menu_keyboard(user_locale))
     except Exception as e:
         logger.error(f"Error in contact_handler: {e}", exc_info=True)
     finally:
         db.close()
 
 
-def _get_friendly_status(status) -> str:
+def _get_friendly_status(status, locale: str = DEFAULT_LOCALE) -> str:
     raw_status = status.name if hasattr(status, "name") else str(status)
     if "." in raw_status:
         raw_status = raw_status.split(".")[-1]
 
-    return {
-        "ЧЕКАЄ": "⏳ Чекає",
-        "ВИКЛИКАЄТЬСЯ": "🔔 Викликається",
-        "ОБСЛУГОВУЄТЬСЯ": "⛸️ На льоду",
-        "WAITING": "⏳ Чекає",
-        "CALLING": "🔔 Викликається",
-        "SERVED": "⛸️ На льоду",
-    }.get(raw_status.upper(), raw_status)
+    key_map = {
+        "ЧЕКАЄ": "WAITING",
+        "ВИКЛИКАЄТЬСЯ": "CALLING",
+        "ОБСЛУГОВУЄТЬСЯ": "SERVED",
+        "WAITING": "WAITING",
+        "CALLING": "CALLING",
+        "SERVED": "SERVED",
+    }
+    canonical_key = key_map.get(raw_status.upper())
+    if canonical_key:
+        return t(f"bot.status.{canonical_key}", locale=locale)
+    return raw_status
 
 
-async def _handle_my_tickets(update: Update, chat_id: str, db):
+async def _handle_my_tickets(update: Update, chat_id: str, db, locale: str = DEFAULT_LOCALE):
     items = (
         db.query(QueueItem)
         .filter(
@@ -148,20 +164,30 @@ async def _handle_my_tickets(update: Update, chat_id: str, db):
     )
 
     if not items:
-        text = "📭 У вас немає активних талонів на даний момент."
-        await update.message.reply_text(text, reply_markup=get_main_menu_keyboard())
+        await update.message.reply_text(
+            t("bot.no_active_tickets", locale=locale),
+            reply_markup=get_main_menu_keyboard(locale),
+        )
         return
 
     base_url = get_dynamic_base_url()
-    response_lines = ["🎟️ *Ваші активні талони:*"]
+    response_lines = [t("bot.my_tickets_header", locale=locale)]
     for item in items:
-        status_emoji = _get_friendly_status(item.status)
+        item_loc = _item_locale(item) or locale
+        status_label = _get_friendly_status(item.status, locale=item_loc)
         ticket_url = _format_ticket_status_url(base_url, item)
         response_lines.append(
-            f"• [Талон #{item.ticket_number}]({ticket_url}) — Статус: {status_emoji} (Людей: {item.people_count})"
+            t(
+                "bot.ticket_line",
+                locale=item_loc,
+                number=item.ticket_number,
+                url=ticket_url,
+                status=status_label,
+                people=item.people_count,
+            )
         )
 
-    await update.message.reply_text("\n".join(response_lines), "Markdown", reply_markup=get_main_menu_keyboard())
+    await update.message.reply_text("\n".join(response_lines), "Markdown", reply_markup=get_main_menu_keyboard(locale))
 
 
 def get_dynamic_base_url() -> str:
@@ -177,7 +203,7 @@ def get_dynamic_base_url() -> str:
     return "http://127.0.0.1:8000"
 
 
-async def _handle_ice_time(update: Update, chat_id: str, db):
+async def _handle_ice_time(update: Update, chat_id: str, db, locale: str = DEFAULT_LOCALE):
     items = (
         db.query(QueueItem)
         .filter(
@@ -189,15 +215,18 @@ async def _handle_ice_time(update: Update, chat_id: str, db):
     )
 
     if not items:
-        text = "⛸️ Зараз у вас немає активних сеансів на льоду."
-        await update.message.reply_text(text, reply_markup=get_main_menu_keyboard())
+        await update.message.reply_text(
+            t("bot.no_active_ice_sessions", locale=locale),
+            reply_markup=get_main_menu_keyboard(locale),
+        )
         return
 
     base_url = get_dynamic_base_url()
     now = datetime.now(timezone.utc)
-    response_lines = ["⏱️ *Залишок часу на льоду:*"]
+    response_lines = [t("bot.ice_time_header", locale=locale)]
 
     for item in items:
+        item_loc = _item_locale(item) or locale
         ticket_url = _format_ticket_status_url(base_url, item)
 
         if item.session_end:
@@ -208,38 +237,55 @@ async def _handle_ice_time(update: Update, chat_id: str, db):
             remaining_sec = int((end_time - now).total_seconds())
             if remaining_sec > 0:
                 mins, secs = divmod(remaining_sec, 60)
-                time_str = f"{mins} хв {secs:02d} с"
-                response_lines.append(f"• [Талон #{item.ticket_number}]({ticket_url}) — залишилося *{time_str}*")
+                time_str = t("bot.time_remaining_fmt", locale=item_loc, mins=mins, secs=f"{secs:02d}")
+                response_lines.append(
+                    t("bot.ice_time_remaining", locale=item_loc, number=item.ticket_number, url=ticket_url, time_str=time_str)
+                )
             else:
-                response_lines.append(f"• [Талон #{item.ticket_number}]({ticket_url}) — ⏱️ Час сеансу вичерпано!")
+                response_lines.append(
+                    t("bot.ice_time_expired", locale=item_loc, number=item.ticket_number, url=ticket_url)
+                )
         else:
-            response_lines.append(f"• [Талон #{item.ticket_number}]({ticket_url}) — час сеансу ще не запущено касиром.")
+            response_lines.append(
+                t("bot.ice_time_not_started", locale=item_loc, number=item.ticket_number, url=ticket_url)
+            )
 
-    await update.message.reply_text("\n".join(response_lines), "Markdown", reply_markup=get_main_menu_keyboard())
+    await update.message.reply_text("\n".join(response_lines), "Markdown", reply_markup=get_main_menu_keyboard(locale))
 
 
-async def _handle_phone_update(update: Update):
-    button = KeyboardButton("📱 Поділитися новим номером", request_contact=True)
+async def _handle_phone_update(update: Update, locale: str = DEFAULT_LOCALE):
+    button = KeyboardButton(t("bot.btn_share_new_phone", locale=locale), request_contact=True)
     reply_markup = ReplyKeyboardMarkup([[button]], resize_keyboard=True, one_time_keyboard=True)
-    text = "Натисніть кнопку нижче, щоб оновити свій контактний номер телефону:"
+    text = t("bot.update_phone_prompt", locale=locale)
     await update.message.reply_text(text, reply_markup=reply_markup)
 
 
 async def menu_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = (update.message.text or "").strip().lower()
     chat_id = str(update.effective_chat.id)
+    locale = normalize_locale(getattr(update.effective_user, "language_code", None)) or DEFAULT_LOCALE
 
     db = SessionLocal()
     try:
-        if "талон" in text:
-            await _handle_my_tickets(update, chat_id, db)
-        elif "час" in text or "льоду" in text:
-            await _handle_ice_time(update, chat_id, db)
-        elif "номер" in text or "оновити" in text:
-            await _handle_phone_update(update)
+        latest_item = (
+            db.query(QueueItem)
+            .filter(QueueItem.telegram_chat_id == chat_id)
+            .order_by(QueueItem.created_at.desc(), QueueItem.id.desc())
+            .first()
+        )
+        locale = _item_locale(latest_item) if latest_item else locale
+
+        if any(k in text for k in ("талон", "ticket")):
+            await _handle_my_tickets(update, chat_id, db, locale=locale)
+        elif any(k in text for k in ("час", "льоду", "ice", "time")):
+            await _handle_ice_time(update, chat_id, db, locale=locale)
+        elif any(k in text for k in ("номер", "оновити", "phone", "update")):
+            await _handle_phone_update(update, locale=locale)
         else:
-            text = "Будь ласка, скористайтеся кнопками меню нижче:"
-            await update.message.reply_text(text, reply_markup=get_main_menu_keyboard())
+            await update.message.reply_text(
+                t("bot.use_menu_prompt", locale=locale),
+                reply_markup=get_main_menu_keyboard(locale),
+            )
     finally:
         db.close()
 
@@ -265,7 +311,8 @@ async def try_send_session_reminder(db, item: QueueItem, now: datetime | None = 
     item.reminder_sent = True
     db.commit()
 
-    text = f"⏱️ Нагадування! До завершення катання за талоном **#{item.ticket_number}** залишилося менше 5 хвилин (ще 5 хв на зняття ковзанів)."
+    locale = _item_locale(item)
+    text = t("bot.session_ending_soon", locale=locale, number=item.ticket_number)
     await send_telegram_notification(str(item.telegram_chat_id), text)
     return True
 
