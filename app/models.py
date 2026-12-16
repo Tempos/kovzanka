@@ -1,10 +1,24 @@
 import enum
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Optional
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import JSON, Boolean, Column, DateTime, Enum, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Column,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 KYIV_TZ = ZoneInfo("Europe/Kyiv")
@@ -91,3 +105,65 @@ class QueueItem(Base):
     # telegram bot
     telegram_chat_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     reminder_sent: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class PaymentProvider(str, enum.Enum):
+    STRIPE = "stripe"
+    LIQPAY = "liqpay"
+    MONOBANK = "monobank"
+    CASH = "cash"
+    POS_TERMINAL = "pos_terminal"
+
+
+class PaymentStatus(str, enum.Enum):
+    PENDING = "pending"
+    PAID = "paid"
+    FAILED = "failed"
+    REFUNDED = "refunded"
+    PARTIALLY_REFUNDED = "partially_refunded"
+
+
+class Payment(Base):
+    __tablename__ = "payments"
+    __table_args__ = (
+        UniqueConstraint(
+            "provider",
+            "external_transaction_id",
+            name="uq_payments_provider_external_tx",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(
+        ForeignKey("queue.id", ondelete="CASCADE"),
+        index=True,
+    )
+
+    provider: Mapped[PaymentProvider] = mapped_column(
+        Enum(PaymentProvider, name="payment_provider"),
+        nullable=False,
+    )
+    status: Mapped[PaymentStatus] = mapped_column(
+        Enum(PaymentStatus, name="payment_status"),
+        default=PaymentStatus.PENDING,
+        nullable=False,
+        index=True,
+    )
+
+    # Populated when a gateway checkout session or payment is created/confirmed
+    external_transaction_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    idempotency_key: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    checkout_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+
+    # Use Numeric rather than Float to avoid floating-point rounding on currency
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), default="UAH", nullable=False)
+
+    # Audit payload from provider webhooks / callback handlers
+    raw_webhook_payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    # Optional relationship if you want `ticket.payments` and `payment.ticket`
+    # ticket: Mapped["Ticket"] = relationship(back_populates="payments")

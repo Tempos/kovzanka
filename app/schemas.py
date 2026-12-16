@@ -1,9 +1,10 @@
 from datetime import datetime
+from decimal import Decimal
 from typing import Any, List, Optional
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
-from app.models import QueueStatus
+from app.models import PaymentProvider, PaymentStatus, QueueStatus
 
 
 class CreateQueueRequest(BaseModel):
@@ -110,3 +111,51 @@ class UpdateTicketRequest(BaseModel):
     comment: Optional[str] = None
     issue_status: Optional[str] = None
     issue_note: Optional[str] = None
+
+
+class CheckoutCreateRequest(BaseModel):
+    ticket_id: int = Field(..., gt=0)
+    provider: PaymentProvider = PaymentProvider.LIQPAY
+    return_url: str = Field(..., min_length=1, max_length=2048)
+    cancel_url: str = Field(..., min_length=1, max_length=2048)
+    description: str | None = Field(default=None, max_length=255)
+
+
+class CheckoutCreateResponse(BaseModel):
+    payment_id: int
+    ticket_id: int
+    provider: PaymentProvider
+    status: PaymentStatus
+    checkout_url: str | None = None
+
+
+class PosPaymentCreateRequest(BaseModel):
+    ticket_id: int = Field(..., gt=0)
+    method: PaymentProvider = PaymentProvider.CASH
+    external_transaction_id: str | None = Field(default=None, max_length=255)
+
+
+class PaymentRefundRequest(BaseModel):
+    amount: Decimal | None = Field(default=None, gt=0, decimal_places=2)
+    reason: str | None = Field(default=None, max_length=255)
+
+
+class PaymentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    ticket_id: int
+    provider: PaymentProvider
+    status: PaymentStatus
+    amount: Decimal
+    currency: str
+    external_transaction_id: str | None = None
+    checkout_url: str | None = None
+    created_at: datetime
+    paid_at: datetime | None = None
+
+
+class WebhookAckResponse(BaseModel):
+    status: str = "ok"
+    payment_id: int
+    payment_status: PaymentStatus

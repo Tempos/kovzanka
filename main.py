@@ -16,7 +16,7 @@ from slowapi.errors import RateLimitExceeded
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import OperationalError
 
-from app.api import auth, db_admin, inventory, pages, queue, status
+from app.api import auth, db_admin, inventory, pages, payments, queue, status
 from app.api.auth import get_password_hash
 from app.api.db_admin import set_event_loop
 from app.bot import init_telegram_bot, stop_telegram_bot
@@ -309,5 +309,5 @@ def custom_swagger_ui(request: Request, admin_session: str = Cookie(None)):
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-for item in [auth, db_admin, inventory, pages, queue, status]:
+for item in [auth, db_admin, inventory, pages, payments, queue, status]:
     app.include_router(item.router)
