@@ -59,7 +59,11 @@ function dbAdmin() {
                 if (res.ok) {
                     const data = await res.json();
                     this.dialect = data.dialect || '';
-                    this.tables = data.tables || [];
+                    const rawTables = data.tables || [];
+                    this.tables = [
+                        ...rawTables.filter(t => t.name !== 'daily_ticket_counters'),
+                        ...rawTables.filter(t => t.name === 'daily_ticket_counters'),
+                    ];
                     if (this.activeTable && !this.isCustomQueryResult) {
                         this.activeTable = this.tables.find(t => t.name === this.activeTable.name) || null;
                     }
