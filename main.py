@@ -1,11 +1,12 @@
+# ruff: noqa: E402
 import asyncio
 import os
 from contextlib import asynccontextmanager
+from decimal import ROUND_HALF_UP, Decimal
 
 from dotenv import load_dotenv
 
 load_dotenv(override=True)
-
 from fastapi import Cookie, FastAPI, HTTPException, Request
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.openapi.utils import get_openapi
@@ -31,7 +32,30 @@ from app.i18n import (
 )
 from app.inventory import init_inventory_db
 from app.limiter import limiter
-from app.models import Base, User
+from app.models import Base, QueueItem, User
+from app.payments.payments import PaymentService
+
+TICKET_PRICE_UAH = Decimal(os.getenv("TICKET_PRICE_UAH", "150.00"))
+
+
+def _resolve_ticket_amount(item: QueueItem) -> Decimal:
+    for attr in ("total_amount", "price", "amount"):
+        val = getattr(item, attr, None)
+        if val is not None:
+            return Decimal(str(val)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    people = Decimal(max(int(item.people_count or 1), 1))
+    return (TICKET_PRICE_UAH * people).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _build_payment_service() -> PaymentService:
+    def _on_state_change(event: str, payload: dict):
+        # Hook ws_manager.broadcast / bot notification here if needed
+        return None
+
+    return PaymentService(
+        on_state_change=_on_state_change,
+        amount_resolver=_resolve_ticket_amount,
+    )
 
 
 def _is_missing_mysql_index_error(exc: OperationalError) -> bool:
@@ -351,6 +375,8 @@ def custom_swagger_ui(request: Request, admin_session: str = Cookie(None)):
 # Attach limiter to app state and exception handler
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.dependency_overrides[payments.get_payment_service] = _build_payment_service
+
 
 for item in [auth, db_admin, inventory, pages, payments, queue, status]:
     app.include_router(item.router)

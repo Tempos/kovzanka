@@ -1,3 +1,4 @@
+# app/payments/payments.py
 import hashlib
 import hmac
 import json
@@ -168,6 +169,10 @@ class MockGateway:
 
 def get_payment_gateway(provider: PaymentProvider) -> PaymentGateway:
     """Factory for resolving a configured gateway instance."""
+    if provider == PaymentProvider.MONOBANK and os.getenv("MONOBANK_TOKEN"):
+        from app.payments.monobank import MonobankGateway
+
+        return MonobankGateway()
     if provider in (PaymentProvider.LIQPAY, PaymentProvider.MONOBANK, PaymentProvider.STRIPE):
         secret = os.getenv("PAYMENT_WEBHOOK_SECRET", "dev-webhook-secret")
         base_url = os.getenv("APP_BASE_URL", "http://localhost:8000")

@@ -1,24 +1,29 @@
 import re
 from datetime import datetime, timedelta, timezone
-from typing import List
+from typing import List, Optional
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.auth import verify_kasa1, verify_kasa2, verify_password
+from app.api import payments
+from app.api.auth import has_any_role, verify_kasa1, verify_kasa2, verify_password
 from app.bot import send_telegram_notification, try_send_session_reminder
 from app.db import DBSession, get_db
 from app.inventory import revert_unfulfillable_calling_tickets
-from app.models import DailyTicketCounter, QueueItem, QueueStatus, User
+from app.limiter import limiter
+from app.models import DailyTicketCounter, PaymentProvider, QueueItem, QueueStatus, User
+from app.payments.payments import PaymentError, PaymentService
 from app.schemas import (
     CancelTicketRequest,
     CreateQueueRequest,
     ExtendSessionRequest,
     IssueStatusRequest,
     MassExtendRequest,
+    PublicReserveRequest,
+    PublicReserveResponse,
     QueueItemResponse,
     UpdateTicketRequest,
 )
@@ -88,6 +93,24 @@ def _allocate_daily_ticket_number(db: Session, ticket_day: str) -> int:
     return counter.last_ticket_number
 
 
+def _lookup_telegram_chat_id(db: Session, phone: Optional[str]) -> Optional[str]:
+    if not phone:
+        return None
+    norm_phone = "".join(filter(str.isdigit, phone))
+    norm_phone_key = norm_phone[-9:] if len(norm_phone) >= 9 else norm_phone
+    if not norm_phone_key:
+        return None
+
+    linked_items = db.query(QueueItem).filter(QueueItem.telegram_chat_id.isnot(None)).all()
+    for r in linked_items:
+        if r.phone:
+            r_norm = "".join(filter(str.isdigit, r.phone))
+            r_norm_key = r_norm[-9:] if len(r_norm) >= 9 else r_norm
+            if r_norm_key == norm_phone_key:
+                return r.telegram_chat_id
+    return None
+
+
 def _should_reset_reminder(session_end: datetime | None, now: datetime) -> bool:
     if not session_end:
         return False
@@ -123,6 +146,69 @@ def get_full_queue(db: DBSession):
     )
 
     return active_items + recent_closed
+
+
+@router.post("/public/reserve", response_model=PublicReserveResponse, status_code=201)
+@limiter.limit("10/minute")
+async def create_public_reservation(
+    request: Request,
+    req: PublicReserveRequest,
+    db: DBSession,
+    payment_service: PaymentService = Depends(payments.get_payment_service),
+    admin_session: str | None = Cookie(None),
+    kasa1_session: str | None = Cookie(None),
+    kasa2_session: str | None = Cookie(None),
+):
+    if not has_any_role({"admin", "kasa1", "kasa2"}, admin_session, kasa1_session, kasa2_session):
+        raise HTTPException(status_code=403, detail="Доступ заборонено")
+
+    cleaned_sizes = [s.strip() for s in req.shoe_sizes if s and s.strip()]
+    if not cleaned_sizes:
+        raise HTTPException(status_code=422, detail="Вкажіть розміри ковзанів")
+
+    existing_chat_id = _lookup_telegram_chat_id(db, req.phone)
+    now_utc = datetime.now(timezone.utc)
+    ticket_day = _local_day_str(now_utc)
+    next_number = _allocate_daily_ticket_number(db, ticket_day)
+
+    item = QueueItem(
+        ticket_day=ticket_day,
+        ticket_number=next_number,
+        phone=req.phone.strip(),
+        people_count=len(cleaned_sizes),
+        shoe_sizes=cleaned_sizes,
+        duration_minutes=req.duration_minutes,
+        comment=(req.comment or "").strip() or None,
+        created_at=now_utc.replace(tzinfo=None),
+        telegram_chat_id=existing_chat_id,
+    )
+    db.add(item)
+    db.flush()
+
+    sep = "&" if "?" in req.return_url else "?"
+    return_url = f"{req.return_url}{sep}token={item.tracking_token}"
+
+    try:
+        payment = payment_service.create_checkout_for_ticket(
+            db,
+            ticket_id=item.id,
+            provider=PaymentProvider.MONOBANK,
+            return_url=return_url,
+            cancel_url=req.cancel_url,
+            description=f"Ice rink ticket #{item.ticket_number}",
+        )
+    except PaymentError as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    await manager.broadcast("QUEUE_UPDATED")
+    return PublicReserveResponse(
+        ticket_id=item.id,
+        ticket_number=item.ticket_number,
+        tracking_token=item.tracking_token,
+        payment_id=payment.id,
+        checkout_url=payment.checkout_url,
+    )
 
 
 @router.patch("/queue/{item_id}", response_model=QueueItemResponse, dependencies=[Depends(verify_kasa2)])
@@ -166,21 +252,7 @@ async def update_ticket_details(item_id: int, payload: UpdateTicketRequest, db: 
 
 @router.post("/queue", response_model=QueueItemResponse, dependencies=[Depends(verify_kasa1)])
 async def create_queue_entry(req: CreateQueueRequest, db: DBSession):
-    # 1. Look up existing Telegram chat ID based on phone number
-    existing_chat_id = None
-    if req.phone:
-        norm_phone = "".join(filter(str.isdigit, req.phone))
-        norm_phone_key = norm_phone[-9:] if len(norm_phone) >= 9 else norm_phone
-
-        if norm_phone_key:
-            linked_items = db.query(QueueItem).filter(QueueItem.telegram_chat_id.isnot(None)).all()
-            for r in linked_items:
-                if r.phone:
-                    r_norm = "".join(filter(str.isdigit, r.phone))
-                    r_norm_key = r_norm[-9:] if len(r_norm) >= 9 else r_norm
-                    if r_norm_key == norm_phone_key:
-                        existing_chat_id = r.telegram_chat_id
-                        break
+    existing_chat_id = _lookup_telegram_chat_id(db, req.phone)
 
     # 2. Атомарно резервуємо наступний номер у межах поточного дня (від локальної півночі, старт з 101)
     now_utc = datetime.now(timezone.utc)

@@ -1,3 +1,4 @@
+# app/api/payments.py
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -95,12 +96,7 @@ async def payment_webhook(
     body = await request.body()
     headers = dict(request.headers)
     try:
-        payment = service.handle_webhook(
-            db,
-            provider=provider,
-            headers=headers,
-            body=body,
-        )
+        payment = service.handle_webhook(db, provider=provider, headers=headers, body=body)
     except WebhookSignatureError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     except PaymentError as exc:
@@ -146,12 +142,7 @@ def refund_payment(
     # Add your staff/admin auth dependency here, e.g. _admin = Depends(require_admin)
 ) -> PaymentSummaryResponse:
     try:
-        payment = service.refund_payment(
-            db,
-            payment_id=payment_id,
-            amount=payload.amount,
-            reason=payload.reason,
-        )
+        payment = service.refund_payment(db, payment_id=payment_id, amount=payload.amount, reason=payload.reason)
     except PaymentError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 

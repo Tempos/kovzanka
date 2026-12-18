@@ -155,6 +155,23 @@ class PaymentRead(BaseModel):
     paid_at: datetime | None = None
 
 
+class PublicReserveRequest(BaseModel):
+    phone: str = Field(..., min_length=9)
+    shoe_sizes: List[str] = Field(..., min_length=1)
+    duration_minutes: int = 60
+    comment: Optional[str] = None
+    return_url: str
+    cancel_url: str
+
+
+class PublicReserveResponse(BaseModel):
+    ticket_id: int
+    ticket_number: int
+    tracking_token: str
+    payment_id: int
+    checkout_url: str | None
+
+
 class WebhookAckResponse(BaseModel):
     status: str = "ok"
     payment_id: int
