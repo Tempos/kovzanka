@@ -1,6 +1,15 @@
 README.md
 Screenshots/
 
+# Secrets and local env files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
 # Virtual environments
 .venv/
 venv/
@@ -16,6 +25,9 @@ __pycache__/
 *.db
 *.sqlite
 *.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
 
 # Docker and Git metadata
 .git/

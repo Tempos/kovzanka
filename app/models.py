@@ -31,6 +31,14 @@ def _default_ticket_day() -> str:
 class Base(DeclarativeBase):
     pass
 
+class InventoryItem(Base):
+    __tablename__ = "inventory_items"
+
+    id = Column(Integer, primary_key=True, index=True)
+    size = Column(String(64), nullable=False, index=True)
+    category = Column(String(32), nullable=False, default="figure")
+    total_stock = Column(Integer, nullable=False, default=0)
+    maintenance_count = Column(Integer, nullable=False, default=0)
 
 class User(Base):
     __tablename__ = "users"

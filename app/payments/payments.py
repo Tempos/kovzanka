@@ -13,6 +13,10 @@ from sqlalchemy.orm import Session
 
 from app.models import Payment, PaymentProvider, PaymentStatus, QueueItem, QueueStatus
 
+TERMINAL_PAYMENT_STATUSES = {PaymentStatus.REFUNDED}
+REFUND_INTENT_KEY = "_refund_intent"
+REFUNDED_TOTAL_KEY = "_refunded_total"
+
 
 class PaymentError(Exception):
     """Domain error for invalid payment transitions or provider failures."""
@@ -88,6 +92,8 @@ class MockGateway:
     provider = PaymentProvider.LIQPAY
 
     def __init__(self, webhook_secret: str, base_url: str = "http://localhost:8000") -> None:
+        if not webhook_secret:
+            raise PaymentError("PAYMENT_WEBHOOK_SECRET must be configured for MockGateway")
         self._webhook_secret = webhook_secret.encode("utf-8")
         self._base_url = base_url.rstrip("/")
 
@@ -169,12 +175,17 @@ class MockGateway:
 
 def get_payment_gateway(provider: PaymentProvider) -> PaymentGateway:
     """Factory for resolving a configured gateway instance."""
-    if provider == PaymentProvider.MONOBANK and os.getenv("MONOBANK_TOKEN"):
+    if provider == PaymentProvider.MONOBANK:
+        if not os.getenv("MONOBANK_TOKEN"):
+            raise PaymentError("Monobank gateway is not configured (MONOBANK_TOKEN missing)")
         from app.payments.monobank import MonobankGateway
 
         return MonobankGateway()
-    if provider in (PaymentProvider.LIQPAY, PaymentProvider.MONOBANK, PaymentProvider.STRIPE):
-        secret = os.getenv("PAYMENT_WEBHOOK_SECRET", "dev-webhook-secret")
+
+    if os.getenv("ALLOW_MOCK_PAYMENT_GATEWAY", "").lower() in {"1", "true", "yes"}:
+        secret = os.getenv("PAYMENT_WEBHOOK_SECRET", "")
+        if not secret:
+            raise PaymentError("PAYMENT_WEBHOOK_SECRET is required when mock gateway is enabled")
         base_url = os.getenv("APP_BASE_URL", "http://localhost:8000")
         return MockGateway(webhook_secret=secret, base_url=base_url)
     raise PaymentError(f"Online checkout gateway not configured for provider: {provider.value}")
@@ -208,6 +219,19 @@ class PaymentService:
                 return Decimal(str(val))
         raise PaymentError("Unable to determine payment amount for queue item")
 
+    @staticmethod
+    def _get_payload_dict(payment: Payment) -> dict[str, Any]:
+        raw = getattr(payment, "raw_webhook_payload", None)
+        return dict(raw) if isinstance(raw, dict) else {}
+
+    @classmethod
+    def _get_refunded_total(cls, payment: Payment) -> Decimal:
+        payload = cls._get_payload_dict(payment)
+        raw_total = payload.get(REFUNDED_TOTAL_KEY)
+        if raw_total is None:
+            return Decimal("0")
+        return Decimal(str(raw_total))
+
     def create_checkout_for_ticket(
         self,
         db: Session,
@@ -226,9 +250,18 @@ class PaymentService:
         if item.status in (QueueStatus.CANCELLED, QueueStatus.RETURNED):
             raise PaymentError(f"Cannot pay for a ticket in status {item.status.value}")
 
-        existing_payments = db.execute(select(Payment).where(Payment.ticket_id == item.id)).scalars().all()
+        existing_payments = (
+            db.execute(select(Payment).where(Payment.ticket_id == item.id).with_for_update()).scalars().all()
+        )
         if any(p.status == PaymentStatus.PAID for p in existing_payments):
             raise PaymentError("Ticket is already paid")
+
+        existing_pending = next(
+            (p for p in existing_payments if p.status == PaymentStatus.PENDING and p.provider == provider),
+            None,
+        )
+        if existing_pending is not None and existing_pending.checkout_url:
+            return existing_pending
 
         attempt_no = len(existing_payments) + 1
         idempotency_key = f"queue:{item.id}:provider:{provider.value}:attempt:{attempt_no}"
@@ -245,23 +278,35 @@ class PaymentService:
             status=PaymentStatus.PENDING,
         )
         db.add(payment)
-        db.flush()  # Populate payment.id before calling gateway
-
-        active_gateway = gateway or get_payment_gateway(provider)
-        session_info = active_gateway.create_checkout(
-            payment_id=payment.id,
-            ticket_id=item.id,
-            amount=amount,
-            currency=currency,
-            idempotency_key=idempotency_key,
-            return_url=return_url,
-            cancel_url=cancel_url,
-            description=description or f"Ice rink ticket #{item.ticket_number}",
-        )
-        payment.checkout_url = session_info.checkout_url
-        payment.external_transaction_id = session_info.external_session_id
         db.commit()
         db.refresh(payment)
+
+        active_gateway = gateway or get_payment_gateway(provider)
+        try:
+            session_info = active_gateway.create_checkout(
+                payment_id=payment.id,
+                ticket_id=item.id,
+                amount=amount,
+                currency=currency,
+                idempotency_key=idempotency_key,
+                return_url=return_url,
+                cancel_url=cancel_url,
+                description=description or f"Ice rink ticket #{item.ticket_number}",
+            )
+            payment.checkout_url = session_info.checkout_url
+            payment.external_transaction_id = session_info.external_session_id
+            db.commit()
+            db.refresh(payment)
+        except Exception as exc:
+            payment.status = PaymentStatus.FAILED
+            payload = self._get_payload_dict(payment)
+            payload["_checkout_error"] = str(exc)
+            payment.raw_webhook_payload = payload
+            db.commit()
+            if isinstance(exc, PaymentError):
+                raise
+            raise PaymentError(f"Checkout creation failed: {exc}") from exc
+
         return payment
 
     def handle_webhook(
@@ -276,7 +321,6 @@ class PaymentService:
         active_gateway = gateway or get_payment_gateway(provider)
         event = active_gateway.verify_and_parse_webhook(headers=headers, body=body)
 
-        # Look up by external_transaction_id or idempotency_key
         stmt = select(Payment).where(
             Payment.provider == provider,
             Payment.external_transaction_id == event.external_transaction_id,
@@ -291,9 +335,19 @@ class PaymentService:
         if payment is None:
             raise PaymentError(f"No matching payment found for transaction {event.external_transaction_id}")
 
-        # Idempotent replay guard: already in terminal paid/refunded state
-        if payment.status == PaymentStatus.PAID and event.status == PaymentStatus.PAID:
+        # Idempotent replay guard
+        if payment.status == event.status:
             return payment
+
+        # Reject transitions out of terminal states
+        if payment.status in TERMINAL_PAYMENT_STATUSES:
+            raise PaymentError(
+                f"Cannot transition payment from terminal status {payment.status.value} to {event.status.value}"
+            )
+
+        # Prevent stale/lower-precedence events from overwriting PAID
+        if payment.status == PaymentStatus.PAID and event.status in (PaymentStatus.PENDING, PaymentStatus.FAILED):
+            raise PaymentError(f"Ignoring stale {event.status.value} webhook for already PAID payment")
 
         item = db.execute(
             select(QueueItem).where(QueueItem.id == payment.ticket_id).with_for_update()
@@ -301,9 +355,19 @@ class PaymentService:
         if item is None:
             raise PaymentError("Associated queue ticket not found")
 
+        if event.status == PaymentStatus.PAID and item.status in (QueueStatus.CANCELLED, QueueStatus.RETURNED):
+            payload = self._get_payload_dict(payment)
+            payload.update(event.raw_payload)
+            payload["_conflict"] = "paid_webhook_for_cancelled_ticket"
+            payment.raw_webhook_payload = payload
+            db.commit()
+            raise PaymentError("Cannot mark cancelled/returned ticket as paid; manual refund required")
+
         payment.external_transaction_id = event.external_transaction_id
         payment.status = event.status
-        payment.raw_webhook_payload = event.raw_webhook_payload
+        merged_payload = self._get_payload_dict(payment)
+        merged_payload.update(event.raw_payload)
+        payment.raw_webhook_payload = merged_payload
 
         if event.status == PaymentStatus.PAID:
             payment.paid_at = payment.paid_at or self._now()
@@ -330,7 +394,9 @@ class PaymentService:
             return payment
 
         if event.status == PaymentStatus.REFUNDED:
-            if item.status not in (QueueStatus.CANCELLED, QueueStatus.RETURNED):
+            merged_payload[REFUNDED_TOTAL_KEY] = str(payment.amount)
+            payment.raw_webhook_payload = merged_payload
+            if item.status == QueueStatus.WAITING:
                 item.status = QueueStatus.CANCELLED
             db.commit()
             db.refresh(payment)
@@ -355,6 +421,7 @@ class PaymentService:
         ticket_id: int,
         method: PaymentProvider,
         external_transaction_id: str | None = None,
+        idempotency_key: str | None = None,
     ) -> Payment:
         if method not in (PaymentProvider.CASH, PaymentProvider.POS_TERMINAL):
             raise PaymentError("POS endpoint only accepts cash or pos_terminal methods")
@@ -366,15 +433,28 @@ class PaymentService:
         if item.status in (QueueStatus.CANCELLED, QueueStatus.RETURNED):
             raise PaymentError(f"Cannot record payment for a {item.status.value} ticket")
 
+        if idempotency_key:
+            existing_by_key = db.execute(
+                select(Payment).where(Payment.idempotency_key == idempotency_key)
+            ).scalar_one_or_none()
+            if existing_by_key is not None:
+                return existing_by_key
+
+        existing_payments = (
+            db.execute(select(Payment).where(Payment.ticket_id == item.id).with_for_update()).scalars().all()
+        )
+        if any(p.status == PaymentStatus.PAID for p in existing_payments):
+            raise PaymentError("Ticket is already paid")
+
         amount = self._resolve_amount(item)
         currency = getattr(item, "currency", None) or "UAH"
-        idempotency_key = f"pos:queue:{item.id}:{method.value}:{self._now().timestamp()}"
+        resolved_key = idempotency_key or f"pos:queue:{item.id}:{method.value}:{external_transaction_id or 'direct'}"
 
         payment = Payment(
             ticket_id=item.id,
             provider=method,
             external_transaction_id=external_transaction_id,
-            idempotency_key=idempotency_key,
+            idempotency_key=resolved_key,
             amount=amount,
             currency=currency,
             status=PaymentStatus.PAID,
@@ -411,9 +491,24 @@ class PaymentService:
         if payment.status not in (PaymentStatus.PAID, PaymentStatus.PARTIALLY_REFUNDED):
             raise PaymentError(f"Cannot refund payment in status {payment.status.value}")
 
-        refund_amount = amount if amount is not None else payment.amount
-        if refund_amount <= Decimal("0") or refund_amount > payment.amount:
+        already_refunded = self._get_refunded_total(payment)
+        remaining_refundable = payment.amount - already_refunded
+        if remaining_refundable <= Decimal("0"):
+            raise PaymentError("Payment has no remaining refundable balance")
+
+        refund_amount = amount if amount is not None else remaining_refundable
+        if refund_amount <= Decimal("0") or refund_amount > remaining_refundable:
             raise PaymentError("Invalid refund amount")
+
+        # Persist refund intent before calling external gateway
+        payload = self._get_payload_dict(payment)
+        payload[REFUND_INTENT_KEY] = {
+            "amount": str(refund_amount),
+            "reason": reason,
+            "requested_at": self._now().isoformat(),
+        }
+        payment.raw_webhook_payload = payload
+        db.commit()
 
         if payment.provider not in (PaymentProvider.CASH, PaymentProvider.POS_TERMINAL):
             active_gateway = gateway or get_payment_gateway(payment.provider)
@@ -424,16 +519,25 @@ class PaymentService:
                 reason=reason,
             )
             if not ok:
+                payload.pop(REFUND_INTENT_KEY, None)
+                payment.raw_webhook_payload = payload
+                db.commit()
                 raise PaymentError("Gateway rejected refund request")
 
-        payment.status = PaymentStatus.REFUNDED if refund_amount == payment.amount else PaymentStatus.PARTIALLY_REFUNDED
+        new_refunded_total = already_refunded + refund_amount
+        payload.pop(REFUND_INTENT_KEY, None)
+        payload[REFUNDED_TOTAL_KEY] = str(new_refunded_total)
+        payment.raw_webhook_payload = payload
+        payment.status = (
+            PaymentStatus.REFUNDED if new_refunded_total >= payment.amount else PaymentStatus.PARTIALLY_REFUNDED
+        )
 
         item = db.execute(
             select(QueueItem).where(QueueItem.id == payment.ticket_id).with_for_update()
         ).scalar_one_or_none()
-        if item is not None and payment.status == PaymentStatus.REFUNDED:
-            if item.status not in (QueueStatus.CANCELLED, QueueStatus.RETURNED):
-                item.status = QueueStatus.CANCELLED
+        # Do not cancel SERVED tickets while skates are still in use
+        if item is not None and payment.status == PaymentStatus.REFUNDED and item.status == QueueStatus.WAITING:
+            item.status = QueueStatus.CANCELLED
 
         db.commit()
         db.refresh(payment)

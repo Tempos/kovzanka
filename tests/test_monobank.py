@@ -1,5 +1,4 @@
 import base64
-import hashlib
 import json
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -48,8 +47,7 @@ def _generate_ec_keypair() -> tuple[ec.EllipticCurvePrivateKey, str]:
 
 
 def _sign_body(private_key: ec.EllipticCurvePrivateKey, body: bytes) -> str:
-    digest = hashlib.sha256(body).digest()
-    sig = private_key.sign(digest, ec.ECDSA(hashes.SHA256()))
+    sig = private_key.sign(body, ec.ECDSA(hashes.SHA256()))
     return base64.b64encode(sig).decode("ascii")
 
 
@@ -198,7 +196,7 @@ def test_verify_webhook_signature_caches_and_refreshes_on_key_rotation():
     body = b'{"invoiceId":"inv_1","status":"success"}'
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as http_client:
-        client = MonobankClient(token="test-token", http_client=http_client)
+        client = MonobankClient(token="test-token", http_client=http_client, pubkey_refresh_cooldown=0.0)
 
         sig_old = _sign_body(key_old, body)
         assert client.verify_webhook_signature(body, sig_old) is True
@@ -254,6 +252,7 @@ def test_verify_webhook_signature_rejects_non_ec_key():
 
 def test_monobank_gateway_checkout_webhook_and_refund():
     priv_key, pub_b64 = _generate_ec_keypair()
+    refund_payloads: list[dict] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/api/merchant/pubkey":
@@ -261,6 +260,10 @@ def test_monobank_gateway_checkout_webhook_and_refund():
         if request.url.path == "/api/merchant/invoice/create":
             return httpx.Response(200, json={"invoiceId": "inv_gw_1", "pageUrl": "https://pay.mono/gw_1"})
         if request.url.path == "/api/merchant/invoice/cancel":
+            payload = json.loads(request.content.decode("utf-8"))
+            if "amount" not in payload:
+                return httpx.Response(400, text="cancel without amount is not allowed as refund")
+            refund_payloads.append(payload)
             return httpx.Response(200, json={"status": "ok"})
         return httpx.Response(500)
 
@@ -298,6 +301,7 @@ def test_monobank_gateway_checkout_webhook_and_refund():
         assert event.idempotency_key == "queue:2:provider:monobank:attempt:1"
 
         assert gateway.refund(external_transaction_id="inv_gw_1", amount=Decimal("250.00"), currency="UAH") is True
+        assert refund_payloads == [{"invoiceId": "inv_gw_1", "amount": 25000}]
         assert gateway.refund(external_transaction_id="", amount=Decimal("250.00"), currency="UAH") is False
 
 
@@ -331,10 +335,16 @@ def test_get_payment_gateway_dispatch(monkeypatch):
     assert isinstance(gw, MonobankGateway)
 
     monkeypatch.delenv("MONOBANK_TOKEN", raising=False)
+    monkeypatch.delenv("ALLOW_MOCK_PAYMENT_GATEWAY", raising=False)
+    with pytest.raises(PaymentError):
+        get_payment_gateway(PaymentProvider.MONOBANK)
+
+    monkeypatch.setenv("ALLOW_MOCK_PAYMENT_GATEWAY", "1")
     monkeypatch.setenv("PAYMENT_WEBHOOK_SECRET", "hmac-secret")
-    fallback = get_payment_gateway(PaymentProvider.MONOBANK)
+    fallback = get_payment_gateway(PaymentProvider.LIQPAY)
     assert isinstance(fallback, MockGateway)
 
+    monkeypatch.delenv("ALLOW_MOCK_PAYMENT_GATEWAY", raising=False)
     with pytest.raises(PaymentError):
         get_payment_gateway(PaymentProvider.CASH)
 
@@ -494,6 +504,7 @@ def test_payment_router_checkout_and_webhook_status_codes(db_session: Session, t
 
     app.dependency_overrides[get_db] = lambda: db_session
     app.dependency_overrides[payments_router.get_payment_service] = lambda: StubService()
+    app.dependency_overrides[payments_router._require_staff] = lambda: None
     try:
         client = TestClient(app)
 
@@ -533,3 +544,4 @@ def test_payment_router_checkout_and_webhook_status_codes(db_session: Session, t
     finally:
         app.dependency_overrides.pop(get_db, None)
         app.dependency_overrides.pop(payments_router.get_payment_service, None)
+        app.dependency_overrides.pop(payments_router._require_staff, None)

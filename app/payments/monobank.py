@@ -1,11 +1,11 @@
 import base64
-import hashlib
 import json
 import os
+import time
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 import httpx
 from cryptography.exceptions import InvalidSignature
@@ -22,6 +22,7 @@ from app.payments.payments import (
 )
 
 MONOBANK_API_BASE_URL = "https://api.monobank.ua"
+DEFAULT_PUBKEY_REFRESH_COOLDOWN_SECONDS = 60.0
 CURRENCY_ISO_NUMERIC: dict[str, int] = {
     "UAH": 980,
     "USD": 840,
@@ -67,6 +68,27 @@ def map_monobank_status(status: str) -> PaymentStatus:
     return PaymentStatus.PENDING
 
 
+def _validate_redirect_url(redirect_url: str | None) -> str | None:
+    if not redirect_url:
+        return None
+    parsed = urlparse(redirect_url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise MonobankConfigError("Monobank redirectUrl must be a valid HTTPS URL")
+
+    allowed_hosts_raw = os.getenv("MONOBANK_ALLOWED_REDIRECT_HOSTS", "")
+    allowed_hosts = {h.strip().lower() for h in allowed_hosts_raw.split(",") if h.strip()}
+    if not allowed_hosts:
+        app_base = os.getenv("APP_BASE_URL", "")
+        base_host = urlparse(app_base).hostname
+        if base_host:
+            allowed_hosts.add(base_host.lower())
+
+    host = (parsed.hostname or "").lower()
+    if allowed_hosts and host not in allowed_hosts:
+        raise MonobankConfigError(f"Redirect host {host!r} is not in allowlist")
+    return redirect_url
+
+
 class MonobankClient:
     def __init__(
         self,
@@ -74,6 +96,7 @@ class MonobankClient:
         base_url: str = MONOBANK_API_BASE_URL,
         timeout: float = 10.0,
         http_client: httpx.Client | None = None,
+        pubkey_refresh_cooldown: float = DEFAULT_PUBKEY_REFRESH_COOLDOWN_SECONDS,
     ) -> None:
         resolved_token = token if token is not None else os.getenv("MONOBANK_TOKEN", "")
         if not resolved_token:
@@ -83,6 +106,8 @@ class MonobankClient:
         self.timeout = timeout
         self._http_client = http_client
         self._cached_pubkey_pem: bytes | None = None
+        self._last_pubkey_refresh_at: float = 0.0
+        self._pubkey_refresh_cooldown = max(0.0, float(pubkey_refresh_cooldown))
 
     def _headers(self) -> dict[str, str]:
         return {
@@ -127,8 +152,12 @@ class MonobankClient:
         return data
 
     def get_public_key_pem(self, *, force_refresh: bool = False) -> bytes:
-        if self._cached_pubkey_pem is not None and not force_refresh:
-            return self._cached_pubkey_pem
+        now = time.monotonic()
+        if self._cached_pubkey_pem is not None:
+            if not force_refresh:
+                return self._cached_pubkey_pem
+            if (now - self._last_pubkey_refresh_at) < self._pubkey_refresh_cooldown:
+                return self._cached_pubkey_pem
 
         data = self._request_json("GET", "/api/merchant/pubkey")
         key_b64 = data.get("key")
@@ -142,6 +171,7 @@ class MonobankClient:
             format=serialization.PublicFormat.SubjectPublicKeyInfo,
         )
         self._cached_pubkey_pem = pem_bytes
+        self._last_pubkey_refresh_at = now
         return pem_bytes
 
     def verify_webhook_signature(self, raw_body: bytes, x_sign_b64: str | None) -> bool:
@@ -159,8 +189,7 @@ class MonobankClient:
                 pubkey = serialization.load_pem_public_key(pem_bytes)
                 if not isinstance(pubkey, ec.EllipticCurvePublicKey):
                     raise WebhookSignatureError("Unsupported Monobank public key type")
-                digest = hashlib.sha256(raw_body).digest()
-                pubkey.verify(signature, digest, ec.ECDSA(hashes.SHA256()))
+                pubkey.verify(signature, raw_body, ec.ECDSA(hashes.SHA256()))
                 return True
             except InvalidSignature:
                 if refresh:
@@ -185,8 +214,9 @@ class MonobankClient:
                 **({"destination": destination} if destination else {}),
             },
         }
-        if redirect_url:
-            payload["redirectUrl"] = redirect_url
+        validated_redirect = _validate_redirect_url(redirect_url)
+        if validated_redirect:
+            payload["redirectUrl"] = validated_redirect
         if webhook_url:
             payload["webHookUrl"] = webhook_url
 
@@ -202,8 +232,30 @@ class MonobankClient:
             raw_response=data,
         )
 
-    def cancel_invoice(self, invoice_id: str, ext_ref: str | None = None) -> dict[str, Any]:
+    def cancel_invoice(
+        self,
+        invoice_id: str,
+        ext_ref: str | None = None,
+        amount: Decimal | None = None,
+    ) -> dict[str, Any]:
         payload: dict[str, Any] = {"invoiceId": invoice_id}
+        if ext_ref:
+            payload["extRef"] = ext_ref
+        if amount is not None:
+            payload["amount"] = to_minor_units(amount)
+        return self._request_json("POST", "/api/merchant/invoice/cancel", json_body=payload)
+
+    def refund_invoice(
+        self,
+        invoice_id: str,
+        *,
+        amount: Decimal,
+        ext_ref: str | None = None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "invoiceId": invoice_id,
+            "amount": to_minor_units(amount),
+        }
         if ext_ref:
             payload["extRef"] = ext_ref
         return self._request_json("POST", "/api/merchant/invoice/cancel", json_body=payload)
@@ -216,9 +268,12 @@ class MonobankGateway(PaymentGateway):
         self,
         client: MonobankClient | None = None,
         webhook_url: str | None = None,
+        require_webhook_url: bool = True,
     ) -> None:
         self.client = client or MonobankClient()
-        self.webhook_url = webhook_url or os.getenv("MONOBANK_WEBHOOK_URL")
+        resolved_webhook_url = webhook_url if webhook_url is not None else os.getenv("MONOBANK_WEBHOOK_URL")
+        self.webhook_url = resolved_webhook_url.strip() if isinstance(resolved_webhook_url, str) else None
+        self.require_webhook_url = require_webhook_url
 
     def create_checkout(
         self,
@@ -232,6 +287,9 @@ class MonobankGateway(PaymentGateway):
         cancel_url: str,
         description: str,
     ) -> CheckoutSessionResult:
+        if self.require_webhook_url and not self.webhook_url:
+            raise MonobankConfigError("MONOBANK_WEBHOOK_URL is required for Monobank checkout")
+
         invoice = self.client.create_invoice(
             amount=amount,
             currency=currency,
@@ -279,7 +337,12 @@ class MonobankGateway(PaymentGateway):
         currency: str,
         reason: str | None = None,
     ) -> bool:
-        if not external_transaction_id:
+        if not external_transaction_id or amount <= Decimal("0"):
             return False
-        self.client.cancel_invoice(external_transaction_id, ext_ref=reason)
+        currency_to_iso_code(currency)
+        self.client.refund_invoice(
+            external_transaction_id,
+            amount=amount,
+            ext_ref=reason,
+        )
         return True

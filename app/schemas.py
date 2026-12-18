@@ -1,10 +1,12 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Any, List, Optional
+from typing import Any, List, Literal, Optional
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 from app.models import PaymentProvider, PaymentStatus, QueueStatus
+
+ALLOWED_SESSION_DURATIONS = Literal[30, 45, 60, 90, 120]
 
 
 class CreateQueueRequest(BaseModel):
@@ -74,8 +76,8 @@ class QueueItemResponse(BaseModel):
     called_at: Optional[datetime] = None
     duration_minutes: int
     overtime_stopped_at: Optional[datetime] = None
-    session_start: Optional[datetime]
-    session_end: Optional[datetime]
+    session_start: Optional[datetime] = None
+    session_end: Optional[datetime] = None
     reminder_sent: bool = False
 
     @field_validator("shoe_sizes", mode="before")
@@ -158,10 +160,11 @@ class PaymentRead(BaseModel):
 class PublicReserveRequest(BaseModel):
     phone: str = Field(..., min_length=9)
     shoe_sizes: List[str] = Field(..., min_length=1)
-    duration_minutes: int = 60
+    duration_minutes: ALLOWED_SESSION_DURATIONS = 60
     comment: Optional[str] = None
     return_url: str
     cancel_url: str
+    idempotency_key: Optional[str] = Field(default=None, max_length=128)
 
 
 class PublicReserveResponse(BaseModel):

@@ -394,8 +394,9 @@ function skatePickerMixin() {
         },
 
         addSize(size) {
-            const total = this.inventory?.[size]?.total || 999
-            if (this.getSizeCount(size) < total) this.shoeSizes.push(size)
+            const entry = this.inventory?.[size]
+            const limit = typeof entry?.available === "number" ? entry.available : (entry?.total ?? 0)
+            if (limit > 0 && this.getSizeCount(size) < limit) this.shoeSizes.push(size)
         },
 
         removeSize(size) {

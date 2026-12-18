@@ -11,7 +11,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.api.payments import get_db, get_payment_service
+from app.api.payments import _require_staff, get_db, get_payment_service
 from app.api.payments import router as payments_router
 from app.models import Base, PaymentStatus, QueueItem, QueueStatus
 from app.payments.payments import (
@@ -105,7 +105,7 @@ def db_session_factory():
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
-    Base.metadata.create_all(engine)
+    Base.metadata.create_all(bind=engine)
     return sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 
@@ -159,6 +159,7 @@ def client(db_session_factory, payment_service) -> TestClient:
 
     app.dependency_overrides[get_db] = _override_db
     app.dependency_overrides[get_payment_service] = lambda: payment_service
+    app.dependency_overrides[_require_staff] = lambda: None
     return TestClient(app)
 
 

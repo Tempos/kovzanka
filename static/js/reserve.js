@@ -12,6 +12,7 @@ function reserveApp(ticketPriceUah = 150) {
         comment: "",
         submitting: false,
         error: "",
+        reservationIdempotencyKey: null,
 
         get totalUah() {
             const count = this.shoeSizes.length
@@ -19,7 +20,7 @@ function reserveApp(ticketPriceUah = 150) {
             return Math.round(count * this.ticketPriceUah * factor)
         },
 
-        get canSubmit() {return !this.submitting && this.shoeSizes.length > 0 && this.rawDigits.length >= RESERVE_PHONE_DIGITS},
+        get canSubmit() { return !this.submitting && this.shoeSizes.length > 0 && this.rawDigits.length >= RESERVE_PHONE_DIGITS },
 
         async retryInventory() {
             this.inventoryError = false
@@ -33,6 +34,12 @@ function reserveApp(ticketPriceUah = 150) {
                 return
             }
 
+            if (!this.reservationIdempotencyKey) {
+                this.reservationIdempotencyKey =
+                    (window.crypto && crypto.randomUUID && crypto.randomUUID()) ||
+                    `res_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+            }
+
             const origin = window.location.origin
             const returnUrl = `${origin}/status`
             const cancelUrl = `${origin}/reserve`
@@ -41,7 +48,10 @@ function reserveApp(ticketPriceUah = 150) {
             try {
                 const res = await fetch("/api/public/reserve", {
                     method: "POST",
-                    headers: {"Content-Type": "application/json"},
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Idempotency-Key": this.reservationIdempotencyKey,
+                    },
                     body: JSON.stringify({
                         phone: "+380" + this.rawDigits,
                         shoe_sizes: this.shoeSizes,
@@ -49,6 +59,7 @@ function reserveApp(ticketPriceUah = 150) {
                         comment: this.comment.trim() || null,
                         return_url: returnUrl,
                         cancel_url: cancelUrl,
+                        idempotency_key: this.reservationIdempotencyKey,
                     }),
                 })
 
@@ -56,7 +67,7 @@ function reserveApp(ticketPriceUah = 150) {
                 if (!res.ok) {
                     if (Array.isArray(data.detail)) {
                         this.error = data.detail.map(e => e.msg || e.loc?.join(".")).join("; ")
-                    } else {this.error = data.detail || "Не вдалося створити бронювання. Спробуйте ще раз."}
+                    } else { this.error = data.detail || "Не вдалося створити бронювання. Спробуйте ще раз." }
                     return
                 }
 
@@ -66,6 +77,7 @@ function reserveApp(ticketPriceUah = 150) {
                     return
                 }
 
+                this.reservationIdempotencyKey = null
                 window.location.href = checkoutUrl
             } catch (e) {
                 console.error("Помилка бронювання:", e)

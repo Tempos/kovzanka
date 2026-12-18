@@ -1,9 +1,10 @@
 import re
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -14,7 +15,16 @@ from app.bot import send_telegram_notification, try_send_session_reminder
 from app.db import DBSession, get_db
 from app.inventory import revert_unfulfillable_calling_tickets
 from app.limiter import limiter
-from app.models import DailyTicketCounter, PaymentProvider, QueueItem, QueueStatus, User
+from app.models import (
+    DailyTicketCounter,
+    InventoryItem,
+    Payment,
+    PaymentProvider,
+    PaymentStatus,
+    QueueItem,
+    QueueStatus,
+    User,
+)
 from app.payments.payments import PaymentError, PaymentService
 from app.schemas import (
     CancelTicketRequest,
@@ -118,6 +128,35 @@ def _should_reset_reminder(session_end: datetime | None, now: datetime) -> bool:
     return (end_dt - now).total_seconds() > 300
 
 
+def _reserve_available_skates(db: Session, requested_sizes: list[str]) -> None:
+    counts = Counter(requested_sizes)
+    rows = db.query(InventoryItem).all()
+    by_size = {row.size: row for row in rows}
+
+    active_items = (
+        db.query(QueueItem)
+        .filter(QueueItem.status.in_([QueueStatus.WAITING, QueueStatus.CALLING, QueueStatus.SERVED]))
+        .all()
+    )
+    allocated = Counter()
+    for active in active_items:
+        for sz in active.shoe_sizes or []:
+            allocated[str(sz)] += 1
+
+    for size, needed in counts.items():
+        inv = by_size.get(size)
+        if inv is None:
+            raise HTTPException(status_code=409, detail=f"Розмір {size} відсутній на складі")
+        maint = getattr(inv, "maintenance_count", 0) or 0
+        usable_total = max(0, (inv.total_stock or 0) - maint)
+        available = max(0, usable_total - allocated[size])
+        if available < needed:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Недостатньо доступних ковзанів розміру {size} (доступно {available}, потрібно {needed})",
+            )
+
+
 @router.websocket("/ws/queue")
 async def websocket_endpoint(websocket: WebSocket):
     await manager.connect(websocket)
@@ -137,6 +176,12 @@ def get_full_queue(db: DBSession):
         .all()
     )
 
+    unpaid_pending_ticket_ids = {
+        row[0] for row in db.query(Payment.ticket_id).filter(Payment.status == PaymentStatus.PENDING).distinct().all()
+    }
+    if unpaid_pending_ticket_ids:
+        active_items = [item for item in active_items if item.id not in unpaid_pending_ticket_ids]
+
     recent_closed = (
         db.query(QueueItem)
         .filter(QueueItem.status.in_([QueueStatus.RETURNED, QueueStatus.CANCELLED]))
@@ -155,6 +200,7 @@ async def create_public_reservation(
     req: PublicReserveRequest,
     db: DBSession,
     payment_service: PaymentService = Depends(payments.get_payment_service),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     admin_session: str | None = Cookie(None),
     kasa1_session: str | None = Cookie(None),
     kasa2_session: str | None = Cookie(None),
@@ -165,6 +211,22 @@ async def create_public_reservation(
     cleaned_sizes = [s.strip() for s in req.shoe_sizes if s and s.strip()]
     if not cleaned_sizes:
         raise HTTPException(status_code=422, detail="Вкажіть розміри ковзанів")
+
+    idem_key = (idempotency_key or req.idempotency_key or "").strip() or None
+    if idem_key:
+        existing_payment = db.query(Payment).filter(Payment.idempotency_key == f"reserve:{idem_key}").first()
+        if existing_payment is not None:
+            existing_item = db.get(QueueItem, existing_payment.ticket_id)
+            if existing_item is not None:
+                return PublicReserveResponse(
+                    ticket_id=existing_item.id,
+                    ticket_number=existing_item.ticket_number,
+                    tracking_token=existing_item.tracking_token,
+                    payment_id=existing_payment.id,
+                    checkout_url=existing_payment.checkout_url,
+                )
+
+    _reserve_available_skates(db, cleaned_sizes)
 
     existing_chat_id = _lookup_telegram_chat_id(db, req.phone)
     now_utc = datetime.now(timezone.utc)
@@ -197,6 +259,10 @@ async def create_public_reservation(
             cancel_url=req.cancel_url,
             description=f"Ice rink ticket #{item.ticket_number}",
         )
+        if idem_key:
+            payment.idempotency_key = f"reserve:{idem_key}"
+            db.commit()
+            db.refresh(payment)
     except PaymentError as exc:
         db.rollback()
         raise HTTPException(status_code=400, detail=str(exc)) from exc
