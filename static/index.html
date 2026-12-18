@@ -7,12 +7,22 @@
     <link rel="shortcut icon" href="/static/brand/logo-small-white.png" type="image/png">
     <title>Ковзанка — Акула Мама</title>
     <link rel="stylesheet" href="/static/css/akulamama.css">
+    <script src="/static/js/i18n.js"></script>
+    <script defer src="/static/js/alpine.js"></script>
     <script defer src="/static/js/akulamama.js"></script>
 </head>
 <body class="ak-site ak-home">
 <header class="ak-header">
     <a href="/" class="ak-logo" aria-label="Акула Мама — головна"><img src="/static/brand/logo.png" alt="Акула Мама"><span>Ковзанка</span></a>
     {% include "templates/nav.html" %}
+<!--     <button type="button" -->
+<!--             x-data -->
+<!--             @click="$store.i18n?.toggleLocale()" -->
+<!--             :aria-label="($store.i18n?.locale || 'uk') === 'uk' ? 'Switch language to English' : 'Перемкнути мову на українську'" -->
+<!--             style="display:inline-flex;align-items:center;gap:6px;background:transparent !important;background-color:transparent !important;border:0 !important;box-shadow:none !important;padding:4px 6px;color:inherit;cursor:pointer;"> -->
+<!--         <span aria-hidden="true">🌐</span> -->
+<!--         <span x-text="($store.i18n?.locale || 'uk') === 'uk' ? 'EN' : 'УКР'">УКР</span> -->
+<!--     </button> -->
 </header>
 <main class="ak-page">
     <section class="ak-hero" aria-labelledby="hero-title">

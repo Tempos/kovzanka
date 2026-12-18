@@ -11,6 +11,10 @@ COPY pyproject.toml uv.lock* ./
 # Install dependencies using uv sync (creates virtualenv (.venv) automatically)
 RUN uv sync --frozen --no-dev
 
+# Copy application code and translation catalogs
+COPY locales/ ./locales/
+COPY . .
+
 # Expose FastAPI port
 EXPOSE 8000
 

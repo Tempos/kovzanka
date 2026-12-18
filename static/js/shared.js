@@ -29,9 +29,10 @@ function parseServerDate(isoString) {
 
 // 2. WEBSOCKET & STATUSES
 function getWsStatus(wsConnected) {
-    return wsConnected
-        ? {title: "ЗВ'ЯЗОК АКТИВНИЙ (WS)", class: "bg-green-500 animate-pulse"}
-        : {text: "ПЕРЕПІДКЛЮЧЕННЯ...", class: "bg-amber-500"}
+    return wsConnected ? {
+        title: "ЗВ'ЯЗОК АКТИВНИЙ (WS)",
+        class: "bg-green-500 animate-pulse",
+    } : {text: "ПЕРЕПІДКЛЮЧЕННЯ...", class: "bg-amber-500"}
 }
 
 function createQueueWebSocket({onMessage, onOpen, onClose}) {
@@ -145,7 +146,7 @@ function getSessionPhase(item, nowMs = Date.now()) {
             phase: "CALLING",
             label: diff > 0 ? "⏳ На явку" : "⚠️ Запізнення",
             time: formatMs(Math.abs(diff)),
-            overdue: diff <= 0
+            overdue: diff <= 0,
         }
     }
 
@@ -165,7 +166,7 @@ function getSessionPhase(item, nowMs = Date.now()) {
                 label: `${freezePrefix}👟 Перевзування вхід`,
                 time: formatMs(entryLacingEndMs - effectiveNow),
                 overdue: false,
-                frozen: isFrozen
+                frozen: isFrozen,
             }
         }
 
@@ -176,7 +177,7 @@ function getSessionPhase(item, nowMs = Date.now()) {
                 label: `${freezePrefix}👟 Перевзування вихід`,
                 time: formatMs(endMs - effectiveNow),
                 overdue: false,
-                frozen: isFrozen
+                frozen: isFrozen,
             }
         }
 
@@ -188,12 +189,10 @@ function getSessionPhase(item, nowMs = Date.now()) {
         return {
             phase: "SKATING",
             canSkip: false,
-            label: isFrozen
-                ? (!isPastEnd ? "⏸️ Зупинено" : "⏸️ Overtime зафіксовано")
-                : (!isPastEnd ? "⛸️ На льоду" : "Час вийшов!"),
+            label: isFrozen ? (!isPastEnd ? "⏸️ Зупинено" : "⏸️ Overtime зафіксовано") : (!isPastEnd ? "⛸️ На льоду" : "Час вийшов!"),
             time: formatMs(displayMs),
             overdue: isPastEnd,
-            frozen: isFrozen
+            frozen: isFrozen,
         }
     }
     return null
@@ -234,28 +233,44 @@ function isOverdue(sessionEndIso, item = null, nowMs = Date.now()) {
 function inventoryMixin() {
     return {
         inventory: {},
+        inventoryError: false,
         showInventoryModal: false,
         now: Date.now(),
+        _nowTimer: null,
+        _invTimer: null,
 
         initInventory() {
             void this.fetchInventory()
-            setInterval(() => { this.now = Date.now() }, 1000)
-            setInterval(() => { if (!document.hidden) { void this.fetchInventory() } }, 5000)
+            if (this._nowTimer) clearInterval(this._nowTimer)
+            if (this._invTimer) clearInterval(this._invTimer)
+            this._nowTimer = setInterval(() => { this.now = Date.now() }, 1000)
+            this._invTimer = setInterval(() => { if (!document.hidden) { void this.fetchInventory() } }, 5000)
         },
 
         async fetchInventory() {
             try {
-                const res = await fetch("/api/inventory")
-                if (res.ok) {
-                    const rawData = await res.json()
-                    const sortedKeys = Object.keys(rawData).sort((a, b) =>
-                        a.localeCompare(b, undefined, {numeric: true, sensitivity: "base"})
-                    )
-                    const sortedInventory = {}
-                    sortedKeys.forEach(key => { sortedInventory[key] = rawData[key] })
-                    this.inventory = sortedInventory
+                const res = await fetch("/api/inventory", {cache: "no-store"})
+                if (!res.ok) {
+                    this.inventoryError = true
+                    return
                 }
-            } catch (e) { console.error("Помилка завантаження залишків:", e) }
+                const rawData = await res.json()
+                if (!rawData || typeof rawData !== "object" || Array.isArray(rawData)) {
+                    this.inventoryError = true
+                    return
+                }
+                const sortedKeys = Object.keys(rawData).sort((a, b) => a.localeCompare(b, undefined, {
+                    numeric: true,
+                    sensitivity: "base",
+                }))
+                const sortedInventory = {}
+                sortedKeys.forEach(key => { sortedInventory[key] = rawData[key] })
+                this.inventory = sortedInventory
+                this.inventoryError = false
+            } catch (e) {
+                console.error("Помилка завантаження залишків:", e)
+                this.inventoryError = true
+            }
         },
 
         formatCountdown(targetTimestamp, currentTime) {
@@ -272,15 +287,13 @@ function inventoryMixin() {
             const mins = Math.floor(diff / 60)
             const secs = diff % 60
             return mins > 0 ? `${mins} хв ${String(secs).padStart(2, "0")} с` : `${secs} с`
-        }
+        },
     }
 }
 
 function queueMixin() {
     return {
-        queue: [],
-        queueLoadError: false,
-        async fetchQueue() {
+        queue: [], queueLoadError: false, async fetchQueue() {
             try {
                 const res = await fetch("/api/queue")
                 if (res.ok) {
@@ -291,14 +304,13 @@ function queueMixin() {
                 console.error("Помилка завантаження черги:", e)
                 this.queueLoadError = true
             }
-        }
+        },
     }
 }
 
 function wsSyncMixin() {
     return {
-        wsConnected: false,
-        socket: null,
+        wsConnected: false, socket: null,
 
         get wsStatus() { return getWsStatus(this.wsConnected) },
 
@@ -308,35 +320,101 @@ function wsSyncMixin() {
                     this.wsConnected = true
                     if (typeof this.fetchQueue === "function") void this.fetchQueue()
                     if (typeof this.fetchInventory === "function") void this.fetchInventory()
-                },
-                onMessage: () => {
+                }, onMessage: () => {
                     if (typeof this.fetchQueue === "function") void this.fetchQueue()
                     if (typeof this.fetchInventory === "function") void this.fetchInventory()
-                },
-                onClose: () => { this.wsConnected = false }
+                }, onClose: () => { this.wsConnected = false },
             })
             this.socket = wsWrapper.instance
-        }
+        },
     }
 }
 
 function scrollTopMixin(threshold = 240) {
     return {
-        showScrollTop: false,
-        initScrollTop() {
+        showScrollTop: false, initScrollTop() {
             const onScroll = () => {this.showScrollTop = window.scrollY > threshold}
             window.addEventListener("scroll", onScroll, {passive: true})
             onScroll()
-        },
-        scrollToTop() {window.scrollTo({top: 0, behavior: "smooth"})}
+        }, scrollToTop() {window.scrollTo({top: 0, behavior: "smooth"})},
     }
 }
+
+const UA_LOCAL_PHONE_DIGITS = 9
+
+function extractUaLocalPhoneDigits(value) {
+    let digits = String(value || "").replace(/\D/g, "")
+    if (digits.startsWith("380")) digits = digits.substring(3)
+    else if (digits.startsWith("38")) digits = digits.substring(2)
+    if (digits.startsWith("0")) digits = digits.substring(1)
+    return digits.substring(0, UA_LOCAL_PHONE_DIGITS)
+}
+
+function buildUaPhoneMask(digits) {
+    const parts = [digits.substring(0, 2), digits.substring(2, 5), digits.substring(5, 7), digits.substring(7, 9)].filter(Boolean)
+    return "+380 " + parts.join(" ")
+}
+
+function phoneMaskMixin(initialSkipPhone = false) {
+    return {
+        skipPhone: initialSkipPhone, formattedPhone: initialSkipPhone ? "" : "+380 ", rawDigits: "",
+
+        formatPhoneInput() {
+            const digits = extractUaLocalPhoneDigits(this.formattedPhone)
+            this.rawDigits = digits
+            this.formattedPhone = buildUaPhoneMask(digits)
+        },
+
+        toggleSkipPhone(storageKey = null) {
+            if (storageKey) localStorage.setItem(storageKey, this.skipPhone)
+            this.resetPhoneMask()
+        },
+
+        resetPhoneMask() {
+            this.formattedPhone = this.skipPhone ? "" : "+380 "
+            this.rawDigits = ""
+        },
+    }
+}
+
+function skatePickerMixin() {
+    return {
+        shoeSizes: [], activeTab: "figure",
+
+        getFilteredInventory() {
+            const inv = this.inventory || {}
+            const tab = this.activeTab === "hockey" ? "hockey" : "figure"
+            const result = {}
+            for (const [size, data] of Object.entries(inv)) {
+                const lower = String(size).toLowerCase()
+                const isHockey = lower.includes("хок") || lower.includes("hok")
+                if (tab === "hockey" ? isHockey : !isHockey) {result[size] = data}
+            }
+            return result
+        },
+
+        addSize(size) {
+            const entry = this.inventory?.[size]
+            const limit = typeof entry?.available === "number" ? entry.available : (entry?.total ?? 0)
+            if (limit > 0 && this.getSizeCount(size) < limit) this.shoeSizes.push(size)
+        },
+
+        removeSize(size) {
+            const idx = this.shoeSizes.lastIndexOf(size)
+            if (idx !== -1) this.shoeSizes.splice(idx, 1)
+        },
+
+        getSizeCount(size) {return this.shoeSizes.filter(s => s === size).length},
+
+        clearSizes() {this.shoeSizes = []},
+    }
+}
+
 
 // 5. DEVICE DETECTION
 function detectDeviceType() {
     const ua = navigator.userAgent || ""
-    const uaDataMobile = navigator.userAgentData && typeof navigator.userAgentData.mobile === "boolean"
-        ? navigator.userAgentData.mobile : null
+    const uaDataMobile = navigator.userAgentData && typeof navigator.userAgentData.mobile === "boolean" ? navigator.userAgentData.mobile : null
 
     const isIPhone = /iPhone|iPod/i.test(ua)
     const isIPad = /iPad/i.test(ua) || (/Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1)
@@ -347,8 +425,7 @@ function detectDeviceType() {
     if (isIPhone || isAndroidPhone || uaDataMobile === true) return "phone"
     if (isIPad || isAndroidTablet) return "tablet"
 
-    const hasCoarseTouch = typeof window.matchMedia === "function"
-        && window.matchMedia("(hover: none) and (pointer: coarse)").matches
+    const hasCoarseTouch = typeof window.matchMedia === "function" && window.matchMedia("(hover: none) and (pointer: coarse)").matches
 
     if (hasCoarseTouch) {
         const sw = window.screen && window.screen.width ? window.screen.width : window.innerWidth

@@ -1,3 +1,5 @@
+import os
+from decimal import Decimal
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Cookie, Depends, Form, HTTPException, Query, Request
@@ -50,6 +52,26 @@ def read_root(
     kasa2_session: str | None = Cookie(None),
 ):
     return _render_page(request, "index.html", admin_session, kasa1_session, kasa2_session)
+
+
+@router.get("/reserve")
+def reserve_page(
+    request: Request,
+    admin_session: str | None = Cookie(None),
+    kasa1_session: str | None = Cookie(None),
+    kasa2_session: str | None = Cookie(None),
+):
+    ticket_price_uah = int(Decimal(os.getenv("TICKET_PRICE_UAH", "150")))
+    return _render_page(
+        request,
+        "reserve.html",
+        admin_session,
+        kasa1_session,
+        kasa2_session,
+        required_roles={"admin"},
+        login_redirect="/login?next=/reserve",
+        extra_context={"ticket_price_uah": ticket_price_uah},
+    )
 
 
 @router.get("/db")

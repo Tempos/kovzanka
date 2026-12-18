@@ -1,0 +1,143 @@
+{% from "templates/size_tile.html" import size_tile -%}
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta content="width=device-width, initial-scale=1.0" name="viewport">
+    <link rel="icon" href="/static/brand/logo-small-white.png" type="image/png">
+    <link rel="shortcut icon" href="/static/brand/logo-small-white.png" type="image/png">
+    <title>Онлайн-бронювання — Акула Мама</title>
+    <script defer src="/static/js/alpine.js"></script>
+    <script src="/static/js/tailwind.js"></script>
+    <script src="/static/js/shared.js"></script>
+    <script src="/static/js/reserve.js"></script>
+    <style type="text/tailwindcss">
+        @layer components {
+            .card {
+                @apply max-w-2xl mx-auto bg-white rounded-2xl shadow-xl p-8 border border-slate-200
+            }
+
+            .field-label {
+                @apply block text-sm font-semibold text-slate-700 mb-1
+            }
+
+            .text-input {
+                @apply w-full px-4 py-2.5 border rounded-xl outline-none text-slate-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500;
+            }
+
+            .size-btn {
+                @apply relative aspect-[4/5] rounded-xl font-bold text-base transition border flex flex-col items-center justify-center p-1.5 sm:p-2.5;
+            }
+
+            .size-btn-active {
+                @apply bg-blue-600 text-white border-blue-600 shadow-md scale-105
+            }
+
+            .size-btn-idle {
+                @apply bg-white text-slate-700 border-slate-200 hover:bg-slate-100
+            }
+        }
+    </style>
+    <link rel="stylesheet" href="/static/css/akulamama.css">
+    <script defer src="/static/js/akulamama.js"></script>
+</head>
+<body class="ak-site bg-slate-100 min-h-screen p-6" x-data="reserveApp({{ ticket_price_uah | default(150) }})" x-init="init()">
+<header class="ak-header">
+    <a href="/" class="ak-logo" aria-label="Акула Мама — головна"><img src="/static/brand/logo.png" alt="Акула Мама"><span>Ковзанка</span></a>
+    {% include "templates/nav.html" %}
+</header>
+<main class="ak-page">
+    <div class="card">
+        <h1 class="text-2xl font-bold text-slate-800 mb-2">Онлайн-бронювання сеансу</h1>
+        <p class="text-sm text-slate-500 mb-6">Оберіть розміри ковзанів, тривалість та перейдіть до оплати через Monobank.</p>
+
+        <div x-show="error" x-cloak x-text="error"
+             class="mb-5 rounded-xl bg-rose-50 border border-rose-300 text-rose-700 px-4 py-3 text-sm font-medium"></div>
+
+        <form @submit.prevent="submitReservation" class="space-y-6">
+            <div>
+                <label class="field-label">Номер телефону</label>
+                <input @input="formatPhoneInput"
+                       class="text-input font-mono text-xl font-medium tracking-wide"
+                       placeholder="+380 63 111 11 11" type="tel" x-model="formattedPhone" required>
+                <p class="text-xs text-slate-400 mt-1">Потрібен для відстеження талону та сповіщень.</p>
+            </div>
+
+            <div>
+                <div class="flex justify-between items-center mb-2">
+                    <label class="field-label mb-0">Оберіть розміри ковзанів</label>
+                    <button type="button" @click="retryInventory()"
+                            class="text-xs font-medium text-slate-600 hover:text-slate-900 underline">
+                        Оновити наявність
+                    </button>
+                </div>
+
+                <div class="flex bg-slate-100 p-1 rounded-xl mb-4 border border-slate-200">
+                    <button type="button" @click="activeTab = 'figure'" class="flex-1 py-2 text-center text-sm transition rounded-lg"
+                            :class="activeTab === 'figure' ? 'bg-white text-blue-600 font-bold shadow-sm' : 'text-slate-600 hover:text-slate-900'">
+                        ⛸️ Фігурні
+                    </button>
+                    <button type="button" @click="activeTab = 'hockey'" class="flex-1 py-2 text-center text-sm transition rounded-lg"
+                            :class="activeTab === 'hockey' ? 'bg-white text-blue-600 font-bold shadow-sm' : 'text-slate-600 hover:text-slate-900'">
+                        🏒 Хокейні
+                    </button>
+                </div>
+
+                <div class="flex justify-between items-center mb-2">
+                    <div class="text-[11px] text-slate-400 font-mono" x-show="Object.keys(getFilteredInventory()).length > 0">💡 ЛКМ: додати пару • ПКМ: видалити пару</div>
+                    <button @click="clearSizes()" class="text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 px-2 py-0.5 rounded transition"
+                            type="button" x-show="shoeSizes.length > 0">✕ Очистити вибір
+                    </button>
+                </div>
+
+                <div x-show="inventoryError" x-cloak class="mb-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-800 px-3 py-2 text-xs">
+                    Не вдалося завантажити наявність ковзанів. Спробуйте оновити.
+                </div>
+                <div x-show="!inventoryError && Object.keys(inventory).length > 0 && Object.keys(getFilteredInventory()).length === 0" x-cloak
+                     class="mb-3 text-xs text-slate-500">
+                    Немає доступних розмірів у цій категорії.
+                </div>
+
+                <div class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-2 bg-slate-50 p-3 sm:p-4 rounded-xl border border-slate-300">
+                    <template x-for="(data, size) in getFilteredInventory()" :key="size">
+                        {{ size_tile('addSize', 'removeSize', 'getSizeCount', 'data.available') }}
+                    </template>
+                </div>
+            </div>
+
+            <div>
+                <label class="field-label">Тривалість сеансу (хв)</label>
+                <div class="flex gap-2">
+                    <template x-for="d in availableDurations" :key="d">
+                        <button :class="durationMinutes === d ? 'bg-blue-600 text-white font-semibold shadow' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
+                                type="button" @click="durationMinutes = d" class="flex-1 py-2 px-2 rounded-xl border text-sm transition text-center" x-text="d + ' хв'">
+                        </button>
+                    </template>
+                </div>
+            </div>
+
+            <div>
+                <label class="field-label">Коментар (Опціонально)</label>
+                <input class="text-input" placeholder="напр., Сім'я з дітьми, День народження" type="text" x-model="comment">
+            </div>
+
+            <div class="rounded-xl bg-slate-50 border border-slate-200 px-4 py-3 flex items-center justify-between">
+                <span class="text-sm text-slate-600">Орієнтовна сума до оплати</span>
+                <span class="text-xl font-bold text-slate-900" x-text="totalUah + ' ₴'"></span>
+            </div>
+
+            <button :disabled="!canSubmit" type="submit"
+                    class="w-full bg-blue-600 disabled:bg-slate-300 text-white py-3.5 px-4 rounded-xl font-bold text-base sm:text-lg hover:bg-blue-700
+                transition shadow-lg disabled:shadow-none flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2">
+                <span x-show="!submitting">Перейти до оплати Monobank</span>
+                <span x-show="submitting">Створення рахунку...</span>
+                <span class="text-sm sm:text-base opacity-90 font-normal sm:font-bold" x-show="!submitting">
+                    (<span x-text="shoeSizes.length"></span> чол., <span x-text="durationMinutes"></span>хв)
+                </span>
+            </button>
+        </form>
+    </div>
+</main>
+<footer class="ak-footer"><span>© Акула Мама · Ковзанка</span><span>Час для руху. Місце для вражень.</span></footer>
+</body>
+</html>
