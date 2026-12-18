@@ -1,3 +1,35 @@
+const DB_TABLE_ORDER = ['queue', 'users', 'skate_inventory'];
+const DB_TAIL_TABLES = ['payments'];
+
+function orderDbTables(rawTables, preferredOrder = DB_TABLE_ORDER) {
+    const byName = new Map(rawTables.map(t => [t.name, t]));
+    const ordered = [];
+    const seen = new Set();
+
+    for (const name of preferredOrder) {
+        if (byName.has(name) && !seen.has(name)) {
+            ordered.push(byName.get(name))
+            seen.add(name);
+        }
+    }
+
+    for (const t of rawTables) {
+        if (!seen.has(t.name) && !DB_TAIL_TABLES.includes(t.name)) {
+            ordered.push(t);
+            seen.add(t.name);
+        }
+    }
+
+    for (const name of DB_TAIL_TABLES) {
+        if (byName.has(name) && !seen.has(name)) {
+            ordered.push(byName.get(name));
+            seen.add(name);
+        }
+    }
+
+    return ordered;
+}
+
 function dbAdmin() {
     return {
         ...scrollTopMixin(),
@@ -60,10 +92,7 @@ function dbAdmin() {
                     const data = await res.json();
                     this.dialect = data.dialect || '';
                     const rawTables = data.tables || [];
-                    this.tables = [
-                        ...rawTables.filter(t => t.name !== 'daily_ticket_counters'),
-                        ...rawTables.filter(t => t.name === 'daily_ticket_counters'),
-                    ];
+                    this.tables = orderDbTables(rawTables);
                     if (this.activeTable && !this.isCustomQueryResult) {
                         this.activeTable = this.tables.find(t => t.name === this.activeTable.name) || null;
                     }
@@ -182,9 +211,7 @@ function dbAdmin() {
                     this.sqlTruncated = false;
                     this.notify(data.message || 'Запит виконано');
                     await this.loadTables();
-                    if (reqSeq === this.sqlRequestSeq && this.mode === 'sql' && this.activeTable && !this.isCustomQueryResult) {
-                        await this.loadRows();
-                    }
+                    if (reqSeq === this.sqlRequestSeq && this.mode === 'sql' && this.activeTable && !this.isCustomQueryResult) {await this.loadRows()}
                 }
             } catch (e) {
                 if (reqSeq === this.sqlRequestSeq && this.mode === 'sql') {this.notify(`Помилка мережі: ${e.message}`, 'error')}
