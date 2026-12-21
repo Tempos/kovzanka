@@ -13,6 +13,7 @@ install:
 # Docker Compose commands
 up:
 	docker compose up --build -d
+	ngrok http 8000 --url https://e4c827d2379b-4222272905025690441.ngrok-free.app
 down:
 	docker compose down
 logs:

@@ -1,29 +1,61 @@
+# ruff: noqa: E402
 import asyncio
 import os
 from contextlib import asynccontextmanager
+from decimal import ROUND_HALF_UP, Decimal
 
 from dotenv import load_dotenv
 
-load_dotenv()
-
+load_dotenv(override=True)
 from fastapi import Cookie, FastAPI, HTTPException, Request
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.openapi.utils import get_openapi
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import OperationalError
 
-from app.api import auth, db_admin, inventory, pages, queue, status
+from app.api import auth, db_admin, inventory, pages, payments, queue, status
 from app.api.auth import get_password_hash
 from app.api.db_admin import set_event_loop
 from app.bot import init_telegram_bot, stop_telegram_bot
 from app.db import SessionLocal, engine
+from app.i18n import (
+    DEFAULT_LOCALE,
+    LOCALE_COOKIE_NAME,
+    SUPPORTED_LOCALES,
+    load_catalog,
+    normalize_locale,
+    resolve_locale,
+)
 from app.inventory import init_inventory_db
 from app.limiter import limiter
-from app.models import Base, User
+from app.models import Base, QueueItem, User
+from app.payments.payments import PaymentService
+
+TICKET_PRICE_UAH = Decimal(os.getenv("TICKET_PRICE_UAH", "150.00"))
+
+
+def _resolve_ticket_amount(item: QueueItem) -> Decimal:
+    for attr in ("total_amount", "price", "amount"):
+        val = getattr(item, attr, None)
+        if val is not None:
+            return Decimal(str(val)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    people = Decimal(max(int(item.people_count or 1), 1))
+    return (TICKET_PRICE_UAH * people).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _build_payment_service() -> PaymentService:
+    def _on_state_change(event: str, payload: dict):
+        # Hook ws_manager.broadcast / bot notification here if needed
+        return None
+
+    return PaymentService(
+        on_state_change=_on_state_change,
+        amount_resolver=_resolve_ticket_amount,
+    )
 
 
 def _is_missing_mysql_index_error(exc: OperationalError) -> bool:
@@ -123,7 +155,8 @@ def _rebuild_sqlite_queue_without_ticket_unique(conn) -> None:
         session_start DATETIME,
         session_end DATETIME,
         telegram_chat_id VARCHAR(64),
-        reminder_sent BOOLEAN NOT NULL
+        reminder_sent BOOLEAN NOT NULL,
+        locale VARCHAR(8) DEFAULT 'uk'
     );
     """
 
@@ -218,6 +251,10 @@ def ensure_columns():
                 conn.execute(text(f"ALTER TABLE queue ADD COLUMN returned_at {dt_sql} DEFAULT NULL;"))
                 print("[DB MIGRATION] Додано колонку returned_at до таблиці queue.")
 
+            if "locale" not in queue_cols:
+                conn.execute(text("ALTER TABLE queue ADD COLUMN locale VARCHAR(8) DEFAULT 'uk';"))
+                print("[DB MIGRATION] Додано колонку locale до таблиці queue.")
+
             if is_mysql and (phone_col := queue_cols.get("phone")):
                 is_nullable = (
                     phone_col["nullable"] if isinstance(phone_col, dict) else getattr(phone_col, "nullable", True)
@@ -290,6 +327,36 @@ app = FastAPI(
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 
+@app.middleware("http")
+async def i18n_middleware(request: Request, call_next):
+    locale = resolve_locale(request)
+    request.state.locale = locale
+    response = await call_next(request)
+
+    query_lang = normalize_locale(request.query_params.get("lang"))
+    if query_lang and request.cookies.get(LOCALE_COOKIE_NAME) != query_lang:
+        response.set_cookie(
+            key=LOCALE_COOKIE_NAME,
+            value=query_lang,
+            max_age=60 * 60 * 24 * 365,
+            httponly=False,
+            samesite="lax",
+        )
+    return response
+
+
+@app.get("/api/i18n/{locale}.json", include_in_schema=False)
+def get_i18n_catalog(locale: str):
+    normalized = normalize_locale(locale) or DEFAULT_LOCALE
+    if normalized not in SUPPORTED_LOCALES:
+        normalized = DEFAULT_LOCALE
+    catalog = load_catalog(normalized)
+    return JSONResponse(
+        content=catalog,
+        headers={"Cache-Control": "public, max-age=300"},
+    )
+
+
 @app.get("/openapi.json", include_in_schema=False)
 def get_openapi_endpoint(admin_session: str = Cookie(None)):
     if not auth.is_authenticated_kasa2(admin_session):
@@ -308,6 +375,8 @@ def custom_swagger_ui(request: Request, admin_session: str = Cookie(None)):
 # Attach limiter to app state and exception handler
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.dependency_overrides[payments.get_payment_service] = _build_payment_service
 
-for item in [auth, db_admin, inventory, pages, queue, status]:
+
+for item in [auth, db_admin, inventory, pages, payments, queue, status]:
     app.include_router(item.router)

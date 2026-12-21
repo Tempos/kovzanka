@@ -1,3 +1,4 @@
+# /app/api/inventory.py
 import re
 import traceback
 
@@ -48,9 +49,11 @@ async def update_inventory_item(payload: InventoryUpdatePayload, db: Session = D
     maintenance = payload.maintenance_count if payload.maintenance_count is not None else item.maintenance_count
 
     # Обчислюємо поточні видані ковзани для цього розміру (in_use)
-    active_skaters = db.query(QueueItem).filter(
-        QueueItem.status.in_([QueueStatus.WAITING, QueueStatus.CALLING, QueueStatus.SERVED])
-    ).all()
+    active_skaters = (
+        db.query(QueueItem)
+        .filter(QueueItem.status.in_([QueueStatus.WAITING, QueueStatus.CALLING, QueueStatus.SERVED]))
+        .all()
+    )
     db_inventory_all = db.query(SkateInventory).filter(~SkateInventory.is_deleted).all()
     live_inventory = calculate_live_inventory(active_skaters, db_inventory_all)
 
@@ -79,9 +82,11 @@ async def update_inventory_item(payload: InventoryUpdatePayload, db: Session = D
 @router.get("/inventory")
 def get_inventory_status(request: Request, db: Session = Depends(get_db), admin_session: str = Cookie(None)):
     """Exposes current counts for inventory tracking."""
-    active_skaters = db.query(QueueItem).filter(
-        QueueItem.status.in_([QueueStatus.WAITING, QueueStatus.CALLING, QueueStatus.SERVED])
-    ).all()
+    active_skaters = (
+        db.query(QueueItem)
+        .filter(QueueItem.status.in_([QueueStatus.WAITING, QueueStatus.CALLING, QueueStatus.SERVED]))
+        .all()
+    )
 
     db_inventory = db.query(SkateInventory).filter(~SkateInventory.is_deleted).all()
     live_inventory = calculate_live_inventory(active_skaters, db_inventory)
@@ -92,7 +97,7 @@ def get_inventory_status(request: Request, db: Session = Depends(get_db), admin_
                 "in_use": 0,
                 "available": max(0, item.total_stock - item.maintenance_count),
                 "in_queue": 0,
-                "target_timestamp": None
+                "target_timestamp": None,
             }
 
         live_inventory[item.size]["total"] = item.total_stock
