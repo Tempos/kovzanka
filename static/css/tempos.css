@@ -338,6 +338,56 @@ body.fullscreen-mode .bottom-section-wrapper { flex: 1 !important; }
 }
 
 /* ==========================================================================
+   Ноутбуки (768px–1535px, окрім короткого ландшафту <=520px)
+   ========================================================================== */
+@media (min-width: 768px) and (max-width: 1535px) and (min-height: 521px) {
+    html:not(.ak-device-phone) body.ak-display {
+        /* --- Колонки --- */
+        --lap-calling-cols: 3;          /* колонок «Запрошуються» */
+        --lap-waiting-cols: 6;          /* колонок «Готуються» (на льоду = calling + waiting) */
+
+        /* --- Рядки: звичайний режим --- */
+        --lap-top-rows: 4;              /* рядків верхніх блоків */
+        --lap-bottom-rows: 2;           /* рядків блоку «На льоду» */
+
+        /* --- Рядки: повний екран (кнопка FS або F11) --- */
+        --lap-fs-top-rows: 5;           /* рядків верхніх блоків у повному екрані */
+        --lap-fs-bottom-rows: 2;        /* рядків блоку «На льоду» у повному екрані */
+
+        /* --- Розміри плиток та відступи --- */
+        --lap-tile-h: 104px;            /* трохи вище, щоб не різало «ПЕРЕВЗУВАННЯ ВХІД» */
+        --lap-tile-gap: 6px;            /* відстань між плитками */
+        --lap-section-gap: 8px;         /* відступ між блоками */
+        --lap-panel-pad: 10px;          /* внутрішній відступ панелей */
+        --lap-num-size: 16px;           /* шрифт номера талона */
+
+        /* Авто-розрахунок */
+        --lap-ice-cols: calc(var(--lap-calling-cols) + var(--lap-waiting-cols));
+        --tile-row-step: calc(var(--lap-tile-h) + var(--lap-tile-gap));
+        --block-chrome-y: 58px;
+        --top-rows: var(--lap-top-rows);
+        --bottom-rows: var(--lap-bottom-rows);
+        --fs-top-rows: var(--lap-fs-top-rows);
+        --fs-bottom-rows: var(--lap-fs-bottom-rows);
+    }
+
+    html:not(.ak-device-phone) body.ak-display.fullscreen-mode {--bottom-rows: var(--lap-fs-bottom-rows);}
+
+    html:not(.ak-device-phone) body.ak-display .display-container,
+    html:not(.ak-device-phone) body.ak-display .top-sections-wrapper {gap: var(--lap-section-gap) !important;}
+    html:not(.ak-device-phone) body.ak-display .top-sections-wrapper > div,
+    html:not(.ak-device-phone) body.ak-display .bottom-section-wrapper {padding: var(--lap-panel-pad) !important;}
+    html:not(.ak-device-phone) body.ak-display .top-sections-wrapper > div[x-show="showCalling"] .ak-tiles {grid-template-columns: repeat(var(--lap-calling-cols), minmax(0, 1fr)) !important;gap: var(--lap-tile-gap) !important;}
+    html:not(.ak-device-phone) body.ak-display .top-sections-wrapper > div[x-show="showWaiting"] .ak-tiles {grid-template-columns: repeat(var(--lap-waiting-cols), minmax(0, 1fr)) !important;gap: var(--lap-tile-gap) !important;}
+    html:not(.ak-device-phone) body.ak-display .display-container:not(.ak-calling-and-ice):not(.ak-only-waiting):not(.ak-only-ice) .bottom-section-wrapper .ak-tiles {grid-template-columns: repeat(var(--lap-ice-cols), minmax(0, 1fr)) !important;gap: var(--lap-tile-gap) !important;}
+    html:not(.ak-device-phone) body.ak-display .display-container.ak-calling-and-ice .bottom-section-wrapper .ak-tiles {grid-template-columns: repeat(var(--lap-calling-cols), minmax(0, 1fr)) !important;}
+    html:not(.ak-device-phone) body.ak-display .display-container.ak-only-waiting .bottom-section-wrapper .ak-tiles,
+    html:not(.ak-device-phone) body.ak-display .display-container.ak-only-ice .bottom-section-wrapper .ak-tiles {grid-template-columns: repeat(var(--lap-waiting-cols), minmax(0, 1fr)) !important;}
+    html:not(.ak-device-phone) body.ak-display .ak-tiles > div {height: var(--lap-tile-h) !important;min-height: var(--lap-tile-h) !important;}
+    html:not(.ak-device-phone) body.ak-display .ak-tiles .tile-num {font-size: var(--lap-num-size) !important;overflow: hidden !important;text-overflow: ellipsis !important;letter-spacing: -0.03em !important;}
+}
+
+/* ==========================================================================
    Full HD ТВ / Монітор (1920x1080) — прості параметри сітки та рядків
    ========================================================================== */
 @media (min-width: 1536px) and (min-height: 750px) {
