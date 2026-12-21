@@ -28,8 +28,12 @@ migrate:
 
 # Sourcery: make comments PR=52
 comments:
-	@test -n "$(PR)" || (echo "Usage: make pr-comments PR=44 [REPO=owner/repo] [OUT=file.txt]" && exit 1)
+	@test -n "$(PR)" || (echo "Usage: make comments PR=44 [REPO=owner/repo] [OUT=file.txt]" && exit 1)
+	@tmp="$$(mktemp "$${TMPDIR:-/tmp}/pr-comments.XXXXXX")"; \
+	trap 'rm -f "$$tmp"' EXIT; \
 	gh api --paginate "repos/$(REPO)/pulls/$(PR)/comments" \
 		--jq '.[] | "[\(.id)] \(.path):\(.line // .original_line) (\(.user.login))\n\(.body)\n========================================"' \
-		> "$(OUT)"
-	@echo "Saved PR #$(PR) comments to $(OUT)" api --paginate repos/Tempos/kovzanka/pulls/44/comments --jq '.[] | "[\(.id)] \(.path):\(.line // .original_line) (\(.user.login))\n\(.body)\n========================================"' > comments.txt
+		> "$$tmp"; \
+	mv -f "$$tmp" "$(OUT)"; \
+	trap - EXIT
+	@echo "Saved PR #$(PR) comments to $(OUT)"R #$(PR) comments to $(OUT)" api --paginate repos/Tempos/kovzanka/pulls/44/comments --jq '.[] | "[\(.id)] \(.path):\(.line // .original_line) (\(.user.login))\n\(.body)\n========================================"' > comments.txt
