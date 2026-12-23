@@ -32,19 +32,24 @@
             <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-3 min-w-0">
                 <!-- Пресети періоду: на вузькому портреті сітка 3+2 або компактний flex-wrap -->
                 <div class="grid grid-cols-3 sm:inline-flex sm:grid-cols-none rounded-lg bg-white p-1 border border-gray-200 shadow-sm gap-1 sm:gap-0 w-full sm:w-auto min-w-0" role="group" aria-label="Період">
-                    <button type="button" @click="selectPresetPeriod('today')" :class="period === 'today' && !hasCustomDateFilter ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'" class="px-2 sm:px-3 py-1.5 text-[11px] sm:text-sm font-semibold rounded-md transition whitespace-nowrap text-center">
+                    <button type="button" @click="selectPresetPeriod('today')" :class="period === 'today' && !hasCustomDateFilter ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'"
+                            class="px-2 sm:px-3 py-1.5 text-[11px] sm:text-sm font-semibold rounded-md transition whitespace-nowrap text-center">
                         Сьогодні
                     </button>
-                    <button type="button" @click="selectPresetPeriod('7d')" :class="period === '7d' && !hasCustomDateFilter ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'" class="px-2 sm:px-3 py-1.5 text-[11px] sm:text-sm font-semibold rounded-md transition whitespace-nowrap text-center">
+                    <button type="button" @click="selectPresetPeriod('7d')" :class="period === '7d' && !hasCustomDateFilter ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'"
+                            class="px-2 sm:px-3 py-1.5 text-[11px] sm:text-sm font-semibold rounded-md transition whitespace-nowrap text-center">
                         7 днів
                     </button>
-                    <button type="button" @click="selectPresetPeriod('30d')" :class="period === '30d' && !hasCustomDateFilter ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'" class="px-2 sm:px-3 py-1.5 text-[11px] sm:text-sm font-semibold rounded-md transition whitespace-nowrap text-center">
+                    <button type="button" @click="selectPresetPeriod('30d')" :class="period === '30d' && !hasCustomDateFilter ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'"
+                            class="px-2 sm:px-3 py-1.5 text-[11px] sm:text-sm font-semibold rounded-md transition whitespace-nowrap text-center">
                         30 днів
                     </button>
-                    <button type="button" @click="selectPresetPeriod('all')" :class="period === 'all' && !hasCustomDateFilter ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'" class="px-2 sm:px-3 py-1.5 text-[11px] sm:text-sm font-semibold rounded-md transition whitespace-nowrap text-center">
+                    <button type="button" @click="selectPresetPeriod('all')" :class="period === 'all' && !hasCustomDateFilter ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'"
+                            class="px-2 sm:px-3 py-1.5 text-[11px] sm:text-sm font-semibold rounded-md transition whitespace-nowrap text-center">
                         Увесь час
                     </button>
-                    <button type="button" @click="toggleCustomDatePanel()" :class="hasCustomDateFilter || customDateOpen ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'" class="col-span-2 sm:col-span-1 px-2 sm:px-3 py-1.5 text-[11px] sm:text-sm font-semibold rounded-md transition whitespace-nowrap text-center">
+                    <button type="button" @click="toggleCustomDatePanel()" :class="hasCustomDateFilter || customDateOpen ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'"
+                            class="col-span-2 sm:col-span-1 px-2 sm:px-3 py-1.5 text-[11px] sm:text-sm font-semibold rounded-md transition whitespace-nowrap text-center">
                         Своя дата
                     </button>
                 </div>
@@ -200,11 +205,15 @@
                 <template x-if="stats.series.length > 0">
                     <div class="h-64 flex items-end gap-1.5 sm:gap-2 pt-6 pb-2 border-b border-gray-200 overflow-x-auto">
                         <template x-for="(pt, idx) in stats.series" :key="idx">
-                            <div class="flex-1 min-w-[28px] h-full flex flex-col items-center justify-end group">
-                                <span class="text-[10px] font-mono font-bold text-gray-600 mb-1" x-text="seriesValue(pt) > 0 ? seriesValue(pt) : ''"></span>
-                                <div class="w-full max-w-[34px] rounded-t bg-blue-600 group-hover:bg-blue-700 transition-all" :style="`height: ${barHeightPercent(pt)}%`" :title="`${pt.label}: ${pt.guests} гостей (${pt.tickets} кв.)`"></div>
-                                <span class="text-[10px] font-mono text-gray-500 mt-1.5 truncate w-full text-center" x-text="pt.label"></span>
-                            </div>
+                            <button type="button" @click="onSeriesBarClick(pt)" :aria-disabled="isHourlyChart || !extractSeriesIsoDate(pt)" class="flex-1 min-w-[28px] h-full flex flex-col items-center justify-end group focus:outline-none"
+                                    :style="(!isHourlyChart && extractSeriesIsoDate(pt)) ? 'cursor:pointer' : 'cursor:default'"
+                                    :class="[(!isHourlyChart && extractSeriesIsoDate(pt)) ? 'cursor-pointer' : '!cursor-default', specificDate && extractSeriesIsoDate(pt) === specificDate ? 'opacity-100' : (specificDate && !isHourlyChart ? 'opacity-50 hover:opacity-85' : '')]">
+                                <span class="text-[10px] font-mono font-bold mb-1" :class="specificDate && extractSeriesIsoDate(pt) === specificDate ? 'text-blue-700' : 'text-gray-600'" x-text="seriesValue(pt) > 0 ? seriesValue(pt) : ''"></span>
+                                <div class="w-full max-w-[34px] rounded-t transition-all" :style="`height: ${barHeightPercent(pt)}%`"
+                                     :class="specificDate && extractSeriesIsoDate(pt) === specificDate ? 'bg-indigo-700 ring-2 ring-indigo-300' : (!isHourlyChart && extractSeriesIsoDate(pt) ? 'bg-blue-600 group-hover:bg-blue-700' : 'bg-blue-600')"
+                                     :title="`${pt.label}: ${pt.guests} гостей (${pt.tickets} кв.)${(!isHourlyChart && extractSeriesIsoDate(pt)) ? ' — натисніть для вибору дати' : ''}`"></div>
+                                <span class="text-[10px] font-mono mt-1.5 truncate w-full text-center" :class="specificDate && extractSeriesIsoDate(pt) === specificDate ? 'text-indigo-700 font-bold' : 'text-gray-500'" x-text="pt.label"></span>
+                            </button>
                         </template>
                     </div>
                 </template>
