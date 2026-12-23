@@ -127,6 +127,7 @@ function statsApp() {
             if (this.specificDate) {
                 this.dateFrom = ""
                 this.dateTo = ""
+                this.customDateOpen = true
             }
             this.currentPage = 1
             this.sizeAnalysisPage = 1
@@ -167,6 +168,60 @@ function statsApp() {
             this.dateFrom = ""
             this.dateTo = ""
             this.customDateOpen = false
+            this.currentPage = 1
+            this.sizeAnalysisPage = 1
+            void this.fetchStats(this.period, {manual: true})
+        },
+
+        extractSeriesIsoDate(point) {
+            if (!point || typeof point !== "object") return null
+
+            const candidates = [point.date, point.iso_date, point.day, point.label]
+            for (const raw of candidates) {
+                if (!raw) continue
+                const str = String(raw).trim()
+
+                const isoMatch = str.match(/^(\d{4}-\d{2}-\d{2})/)
+                if (isoMatch) return isoMatch[1]
+
+                const dmyMatch = str.match(/^(\d{2})\.(\d{2})(?:\.(\d{4}))?$/)
+                if (dmyMatch) {
+                    const day = dmyMatch[1]
+                    const month = dmyMatch[2]
+                    const year = dmyMatch[3] || this.inferYearForMonthDay(month, day)
+                    return `${year}-${month}-${day}`
+                }
+            }
+            return null
+        },
+
+        inferYearForMonthDay(monthStr, dayStr) {
+            const now = new Date()
+            const month = Number(monthStr)
+            const day = Number(dayStr)
+            let year = now.getFullYear()
+            const candidate = new Date(year, month - 1, day)
+            // If label is in the future (e.g. Dec shown in Jan), attribute to previous year
+            if (candidate.getTime() - now.getTime() > 14 * 24 * 60 * 60 * 1000) {
+                year -= 1
+            }
+            return String(year)
+        },
+
+        onSeriesBarClick(point) {
+            if (this.isHourlyChart) return
+            const isoDate = this.extractSeriesIsoDate(point)
+            if (!isoDate) return
+
+            if (this.specificDate === isoDate) {
+                this.clearSpecificDate()
+                return
+            }
+
+            this.specificDate = isoDate
+            this.dateFrom = ""
+            this.dateTo = ""
+            this.customDateOpen = true
             this.currentPage = 1
             this.sizeAnalysisPage = 1
             void this.fetchStats(this.period, {manual: true})

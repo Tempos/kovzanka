@@ -200,11 +200,13 @@
                 <template x-if="stats.series.length > 0">
                     <div class="h-64 flex items-end gap-1.5 sm:gap-2 pt-6 pb-2 border-b border-gray-200 overflow-x-auto">
                         <template x-for="(pt, idx) in stats.series" :key="idx">
-                            <div class="flex-1 min-w-[28px] h-full flex flex-col items-center justify-end group">
-                                <span class="text-[10px] font-mono font-bold text-gray-600 mb-1" x-text="seriesValue(pt) > 0 ? seriesValue(pt) : ''"></span>
-                                <div class="w-full max-w-[34px] rounded-t bg-blue-600 group-hover:bg-blue-700 transition-all" :style="`height: ${barHeightPercent(pt)}%`" :title="`${pt.label}: ${pt.guests} гостей (${pt.tickets} кв.)`"></div>
-                                <span class="text-[10px] font-mono text-gray-500 mt-1.5 truncate w-full text-center" x-text="pt.label"></span>
-                            </div>
+                            <button type="button" @click="onSeriesBarClick(pt)" :disabled="isHourlyChart || !extractSeriesIsoDate(pt)" class="flex-1 min-w-[28px] h-full flex flex-col items-center justify-end group focus:outline-none"
+                                    :class="[(!isHourlyChart && extractSeriesIsoDate(pt)) ? 'cursor-pointer' : 'cursor-default', specificDate && extractSeriesIsoDate(pt) === specificDate ? 'opacity-100' : (specificDate && !isHourlyChart ? 'opacity-50 hover:opacity-85' : '')]">
+                                <span class="text-[10px] font-mono font-bold mb-1" :class="specificDate && extractSeriesIsoDate(pt) === specificDate ? 'text-blue-700' : 'text-gray-600'" x-text="seriesValue(pt) > 0 ? seriesValue(pt) : ''"></span>
+                                <div class="w-full max-w-[34px] rounded-t transition-all" :class="specificDate && extractSeriesIsoDate(pt) === specificDate ? 'bg-indigo-700 ring-2 ring-indigo-300' : 'bg-blue-600 group-hover:bg-blue-700'"
+                                     :style="`height: ${barHeightPercent(pt)}%`" :title="(!isHourlyChart && extractSeriesIsoDate(pt)) ? `${pt.label}: ${pt.guests} гостей (${pt.tickets} кв.) — натисніть для вибору дати` : `${pt.label}: ${pt.guests} гостей (${pt.tickets} кв.)`"></div>
+                                <span class="text-[10px] font-mono mt-1.5 truncate w-full text-center" x-text="pt.label" :class="specificDate && extractSeriesIsoDate(pt) === specificDate ? 'text-indigo-700 font-bold' : 'text-gray-500'"></span>
+                            </button>
                         </template>
                     </div>
                 </template>
