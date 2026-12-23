@@ -167,12 +167,22 @@ function statsApp() {
                 const isoMatch = str.match(/^(\d{4}-\d{2}-\d{2})/)
                 if (isoMatch) return isoMatch[1]
 
-                const dmyMatch = str.match(/^(\d{2})\.(\d{2})\.(\d{4})$/)
-                if (dmyMatch) {
-                    const [, day, month, year] = dmyMatch
+                const dmyFullMatch = str.match(/^(\d{2})\.(\d{2})\.(\d{4})$/)
+                if (dmyFullMatch) {
+                    const [, day, month, year] = dmyFullMatch
                     return `${year}-${month}-${day}`
                 }
             }
+
+            // Fallback for short DD.MM labels only when no explicit date/year exists
+            const label = String(point.label || "").trim()
+            const dmyShortMatch = label.match(/^(\d{2})\.(\d{2})$/)
+            if (dmyShortMatch && !this.hasCustomDateFilter && (this.period === "7d" || this.period === "30d")) {
+                const [, day, month] = dmyShortMatch
+                const year = this.inferYearForMonthDay(month, day)
+                return `${year}-${month}-${day}`
+            }
+
             return null
         },
 
@@ -182,7 +192,6 @@ function statsApp() {
             const day = Number(dayStr)
             let year = now.getFullYear()
             const candidate = new Date(year, month - 1, day)
-            // If label is in the future (e.g. Dec shown in Jan), attribute to previous year
             if (candidate.getTime() - now.getTime() > 14 * 24 * 60 * 60 * 1000) {year -= 1}
             return String(year)
         },
