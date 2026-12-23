@@ -12,7 +12,10 @@
 
     function readCookie(name) {
         const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
-        return match ? decodeURIComponent(match[1]) : null;
+        if (!match) return null;
+        try {
+            return decodeURIComponent(match[1]);
+        } catch (e) {return match[1];}
     }
 
     function writeCookie(name, value, maxAgeSeconds = 60 * 60 * 24 * 365) {
@@ -23,18 +26,18 @@
     function getInitialLocale() {
         const params = new URLSearchParams(window.location.search);
         const fromUrl = normalize(params.get("lang"));
-        if (fromUrl) return fromUrl;
+        if (fromUrl) return {locale: fromUrl, fromQuery: true};
+
+        const fromCookie = normalize(readCookie(COOKIE_NAME));
+        if (fromCookie) return {locale: fromCookie, fromQuery: false};
 
         try {
             const fromStorage = normalize(localStorage.getItem(STORAGE_KEY));
-            if (fromStorage) return fromStorage;
+            if (fromStorage) return {locale: fromStorage, fromQuery: false};
         } catch (e) {}
 
-        const fromCookie = normalize(readCookie(COOKIE_NAME));
-        if (fromCookie) return fromCookie;
-
         const fromNav = normalize(navigator.language);
-        return fromNav || DEFAULT_LOCALE;
+        return {locale: fromNav || DEFAULT_LOCALE, fromQuery: false};
     }
 
     function lookup(catalog, key) {
@@ -47,7 +50,7 @@
         );
     }
 
-    let loadPromise = null;
+    let loadSeq = 0;
     let alpineStoreRef = null;
 
     function syncStore(locale, ready) {
@@ -56,45 +59,40 @@
         alpineStoreRef.ready = ready;
     }
 
+    const initial = getInitialLocale();
+
     const api = {
-        locale: getInitialLocale(),
+        locale: initial.locale,
         supported: SUPPORTED,
         catalog: {},
         ready: false,
 
-        async load(locale, { persist = true } = {}) {
+        async load(locale, {persist = true} = {}) {
             const target = normalize(locale) || DEFAULT_LOCALE;
-            if (loadPromise && loadPromise._target === target) {
-                return loadPromise;
-            }
+            const seq = ++loadSeq;
 
-            const promise = (async () => {
-                try {
-                    const resp = await fetch(`/api/i18n/${encodeURIComponent(target)}.json`, { cache: "no-store" });
-                    if (!resp.ok) return this.catalog;
-                    this.catalog = await resp.json();
-                    this.locale = target;
-                    this.ready = true;
+            try {
+                const resp = await fetch(`/api/i18n/${encodeURIComponent(target)}.json`, {cache: "no-store"});
+                if (!resp.ok) return this.catalog;
+                const nextCatalog = await resp.json();
 
-                    if (persist) {
-                        try {
-                            localStorage.setItem(STORAGE_KEY, target);
-                        } catch (e) {}
-                        writeCookie(COOKIE_NAME, target);
-                    }
+                // Ignore responses superseded by a newer locale selection.
+                if (seq !== loadSeq) return this.catalog;
 
-                    document.documentElement.lang = target;
-                    syncStore(target, true);
-                    window.dispatchEvent(new CustomEvent("kovzanka:locale-changed", { detail: { locale: target } }));
-                    return this.catalog;
-                } finally {
-                    if (loadPromise === promise) loadPromise = null;
+                this.catalog = nextCatalog;
+                this.locale = target;
+                this.ready = true;
+
+                if (persist) {
+                    try {localStorage.setItem(STORAGE_KEY, target)} catch (e) {}
+                    writeCookie(COOKIE_NAME, target);
                 }
-            })();
 
-            promise._target = target;
-            loadPromise = promise;
-            return promise;
+                document.documentElement.lang = target;
+                syncStore(target, true);
+                window.dispatchEvent(new CustomEvent("kovzanka:locale-changed", {detail: {locale: target}}));
+                return this.catalog;
+            } catch (e) {return this.catalog;}
         },
 
         t(key, params = {}) {
@@ -108,7 +106,7 @@
             return new Intl.NumberFormat(intlLocale, options).format(value);
         },
 
-        formatTime(dateInput, options = { hour: "2-digit", minute: "2-digit" }) {
+        formatTime(dateInput, options = {hour: "2-digit", minute: "2-digit"}) {
             const intlLocale = this.locale === "uk" ? "uk-UA" : "en-US";
             const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
             return new Intl.DateTimeFormat(intlLocale, options).format(d);
@@ -117,8 +115,8 @@
 
     window.KovzankaI18n = api;
 
-    // Kick off initial catalog fetch immediately so it's ready before/during Alpine mount.
-    void api.load(api.locale, { persist: false });
+    // Persist ?lang= immediately so subsequent pages without ?lang= keep it.
+    void api.load(api.locale, {persist: initial.fromQuery});
 
     document.addEventListener("alpine:init", () => {
         const store = {
@@ -129,9 +127,7 @@
                 void this.locale;
                 return api.t(key, params);
             },
-            async setLocale(lang) {
-                await api.load(lang, { persist: true });
-            },
+            async setLocale(lang) {await api.load(lang, {persist: true});},
             async toggleLocale() {
                 const next = this.locale === "uk" ? "en" : "uk";
                 await this.setLocale(next);
