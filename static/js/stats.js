@@ -184,11 +184,9 @@ function statsApp() {
                 const isoMatch = str.match(/^(\d{4}-\d{2}-\d{2})/)
                 if (isoMatch) return isoMatch[1]
 
-                const dmyMatch = str.match(/^(\d{2})\.(\d{2})(?:\.(\d{4}))?$/)
+                const dmyMatch = str.match(/^(\d{2})\.(\d{2})\.(\d{4})$/)
                 if (dmyMatch) {
-                    const day = dmyMatch[1]
-                    const month = dmyMatch[2]
-                    const year = dmyMatch[3] || this.inferYearForMonthDay(month, day)
+                    const [, day, month, year] = dmyMatch
                     return `${year}-${month}-${day}`
                 }
             }
