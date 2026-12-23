@@ -1,8 +1,6 @@
 function statsApp() {
     return {
-        ...inventoryMixin(),
-        ...wsSyncMixin(),
-        ...scrollTopMixin(),
+        ...inventoryMixin(), ...wsSyncMixin(), ...scrollTopMixin(),
 
         // --- STATE ---
         period: "today",
@@ -60,13 +58,7 @@ function statsApp() {
                 avg_ticket_cycle_minutes: 0,
                 median_ticket_cycle_minutes: 0,
                 ticket_cycle_sample_count: 0,
-                status_counts: {
-                    waiting: 0,
-                    calling: 0,
-                    served: 0,
-                    returned: 0,
-                    cancelled: 0,
-                },
+                status_counts: {waiting: 0, calling: 0, served: 0, returned: 0, cancelled: 0},
                 warning_count: 0,
                 danger_count: 0,
                 telegram_linked_count: 0,
@@ -95,18 +87,11 @@ function statsApp() {
         },
 
         // --- DATE & PERIOD FILTERS ---
-        get hasCustomDateFilter() {
-            return Boolean(this.specificDate || this.dateFrom || this.dateTo)
-        },
+        get hasCustomDateFilter() {return Boolean(this.specificDate || this.dateFrom || this.dateTo)},
         get hasRangeDateFilter() { return Boolean(this.dateFrom || this.dateTo) },
         get effectiveDateRange() {
-            if (this.specificDate) {
-                return {from: this.specificDate, to: this.specificDate}
-            }
-            return {
-                from: this.dateFrom || "",
-                to: this.dateTo || "",
-            }
+            if (this.specificDate) {return {from: this.specificDate, to: this.specificDate}}
+            return {from: this.dateFrom || "", to: this.dateTo || ""}
         },
         get isHourlyChart() {
             if (!this.hasCustomDateFilter) { return this.period === "today" }
@@ -140,9 +125,7 @@ function statsApp() {
                 this.dateFrom = this.dateTo
                 this.dateTo = tmp
             }
-            if (this.dateFrom || this.dateTo) {
-                this.specificDate = ""
-            }
+            if (this.dateFrom || this.dateTo) {this.specificDate = ""}
             this.currentPage = 1
             this.sizeAnalysisPage = 1
             void this.fetchStats(this.period, {manual: true})
@@ -200,9 +183,7 @@ function statsApp() {
             let year = now.getFullYear()
             const candidate = new Date(year, month - 1, day)
             // If label is in the future (e.g. Dec shown in Jan), attribute to previous year
-            if (candidate.getTime() - now.getTime() > 14 * 24 * 60 * 60 * 1000) {
-                year -= 1
-            }
+            if (candidate.getTime() - now.getTime() > 14 * 24 * 60 * 60 * 1000) {year -= 1}
             return String(year)
         },
 
@@ -222,9 +203,7 @@ function statsApp() {
 
         parseTicketIsoDate(createdAtStr) {
             if (!createdAtStr) return null
-            if (/^\d{4}-\d{2}-\d{2}/.test(createdAtStr)) {
-                return createdAtStr.slice(0, 10)
-            }
+            if (/^\d{4}-\d{2}-\d{2}/.test(createdAtStr)) {return createdAtStr.slice(0, 10)}
             const match = String(createdAtStr).match(/^(\d{2})\.(\d{2})/)
             if (!match) return null
             const day = match[1]
@@ -251,10 +230,7 @@ function statsApp() {
                 if (range.from) params.set("date_from", range.from)
                 if (range.to) params.set("date_to", range.to)
 
-                const [res] = await Promise.all([
-                    fetch(`/api/stats?${params.toString()}`),
-                    typeof this.fetchInventory === "function" ? this.fetchInventory() : Promise.resolve(),
-                ])
+                const [res] = await Promise.all([fetch(`/api/stats?${params.toString()}`), typeof this.fetchInventory === "function" ? this.fetchInventory() : Promise.resolve()])
                 if (seq !== this.statsRequestSeq) return
 
                 if (!res.ok) {
@@ -265,24 +241,14 @@ function statsApp() {
                 if (seq !== this.statsRequestSeq) return
 
                 const activeStatuses = new Set(["ЧЕКАЄ", "ВИКЛИКАЄТЬСЯ", "ОБСЛУГОВУЄТЬСЯ", "WAITING", "CALLING", "SERVED"])
-                const normalizedTickets = Array.isArray(data.tickets)
-                    ? data.tickets.map(t => ({
-                        ...t,
-                        is_stopped: Boolean(t.is_stopped) && activeStatuses.has(t.status),
-                    }))
-                    : []
+                const normalizedTickets = Array.isArray(data.tickets) ? data.tickets.map(t => ({
+                    ...t, is_stopped: Boolean(t.is_stopped) && activeStatuses.has(t.status),
+                })) : []
                 this.stats = {
-                    ...this.stats,
-                    ...data,
-                    tickets: normalizedTickets,
-                    extra: {
-                        ...this.stats.extra,
-                        ...(data.extra || {}),
+                    ...this.stats, ...data, tickets: normalizedTickets, extra: {
+                        ...this.stats.extra, ...(data.extra || {}),
                         size_analysis: Array.isArray(data.extra?.size_analysis) ? data.extra.size_analysis : [],
-                        status_counts: {
-                            ...this.stats.extra.status_counts,
-                            ...((data.extra && data.extra.status_counts) || {}),
-                        },
+                        status_counts: {...this.stats.extra.status_counts, ...((data.extra && data.extra.status_counts) || {})},
                     },
                 }
                 if (this.currentPage > this.totalPages) { this.currentPage = this.totalPages }
@@ -345,15 +311,7 @@ function statsApp() {
         buildPieSlices(segments) {
             const list = Array.isArray(segments) ? segments : []
             const total = list.reduce((acc, s) => acc + (Number(s.value) || 0), 0)
-            if (total <= 0) {
-                return [{
-                    label: "Немає даних",
-                    value: 0,
-                    percent: 100,
-                    color: "#e2e8f0",
-                    isEmpty: true,
-                }]
-            }
+            if (total <= 0) {return [{label: "Немає даних", value: 0, percent: 100, color: "#e2e8f0", isEmpty: true}]}
 
             let cumulative = 0
             const r = 15.91549430918954 // circumference = 100 in SVG viewBox 0..36
@@ -394,9 +352,7 @@ function statsApp() {
                     const token = this.normalizeSizeToken(sz)
                     if (!token) continue
                     demandByToken[token] = (demandByToken[token] || 0) + 1
-                    if (!labelByToken[token]) {
-                        labelByToken[token] = typeof formatSizeKey === "function" ? formatSizeKey(sz) : String(sz)
-                    }
+                    if (!labelByToken[token]) {labelByToken[token] = typeof formatSizeKey === "function" ? formatSizeKey(sz) : String(sz)}
                 }
             }
 
@@ -432,12 +388,7 @@ function statsApp() {
                     const available = Number(item.available ?? 0)
                     const missingCount = Math.max(0, waitingCount - available)
                     if (waitingCount <= 0 || missingCount <= 0) return null
-                    return {
-                        ...item,
-                        waiting_count: waitingCount,
-                        missing_count: missingCount,
-                        available,
-                    }
+                    return {...item, waiting_count: waitingCount, missing_count: missingCount, available}
                 })
                 .filter(Boolean)
         },
@@ -464,9 +415,7 @@ function statsApp() {
             if (!str) return ""
             const formatted = typeof formatSizeKey === "function" ? formatSizeKey(str) : str
             const num = typeof parseSizeNum === "function" ? parseSizeNum(formatted) : formatted
-            const cat = typeof parseSizeCat === "function"
-                ? parseSizeCat(formatted).replace(/[()]/g, "").trim().toLowerCase()
-                : ""
+            const cat = typeof parseSizeCat === "function" ? parseSizeCat(formatted).replace(/[()]/g, "").trim().toLowerCase() : ""
             const shortCat = cat ? cat.slice(0, 3) : ""
             return shortCat ? `${num}|${shortCat}` : `${num}|`
         },
@@ -477,7 +426,7 @@ function statsApp() {
             if (!targetToken) return null
 
             for (const [invKey, invVal] of Object.entries(inv)) {
-                if (this.normalizeSizeToken(invKey) === targetToken) { return {key: invKey, data: invVal || {}} }
+                if (this.normalizeSizeToken(invKey) === targetToken) {return {key: invKey, data: invVal || {}}}
             }
             return null
         },
@@ -506,9 +455,7 @@ function statsApp() {
                 list = list.filter(t => t.status === "ПОВЕРНЕНО" || t.status === "RETURNED")
             } else if (this.ticketStatusFilter === "cancelled") {
                 list = list.filter(t => t.status === "СКАСОВАНО" || t.status === "CANCELLED")
-            } else if (this.ticketStatusFilter === "issues") {
-                list = list.filter(t => Boolean(t.issue_status))
-            }
+            } else if (this.ticketStatusFilter === "issues") {list = list.filter(t => Boolean(t.issue_status))}
 
             const range = this.effectiveDateRange
             if (range.from || range.to) {
@@ -529,8 +476,7 @@ function statsApp() {
                 if (typeof formatPhone === "function" && t.phone && formatPhone(t.phone).toLowerCase().includes(q)) return true
                 if (t.comment && String(t.comment).toLowerCase().includes(q)) return true
                 if (t.issue_note && String(t.issue_note).toLowerCase().includes(q)) return true
-                if (Array.isArray(t.shoe_sizes) && t.shoe_sizes.some(sz => String(sz).toLowerCase().includes(q))) return true
-                return false
+                return Array.isArray(t.shoe_sizes) && t.shoe_sizes.some(sz => String(sz).toLowerCase().includes(q))
             })
         },
 
