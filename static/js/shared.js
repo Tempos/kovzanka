@@ -1,3 +1,23 @@
+// 0. I18N HELPER
+function akT(key, fallback, params = {}) {
+    if (window.Alpine?.store?.("i18n")) {
+        void window.Alpine.store("i18n").locale
+    }
+    const i18n = window.KovzankaI18n
+    if (i18n && i18n.ready) {
+        const translated = i18n.t(key, params)
+        if (translated !== key) return translated
+    }
+    return String(fallback).replace(/\{(\w+)\}/g, (_, k) =>
+        params[k] !== undefined ? String(params[k]) : `{${k}}`,
+    )
+}
+
+function akLocaleFallback(ukVal, enVal) {
+    const lang = window.Alpine?.store?.("i18n")?.locale || window.KovzankaI18n?.locale || "uk"
+    return lang === "en" ? enVal : ukVal
+}
+
 // 1. FORMATTERS AND DATES
 function formatPhone(phone) {
     if (!phone) return "—"
@@ -30,9 +50,12 @@ function parseServerDate(isoString) {
 // 2. WEBSOCKET & STATUSES
 function getWsStatus(wsConnected) {
     return wsConnected ? {
-        title: "ЗВ'ЯЗОК АКТИВНИЙ (WS)",
+        title: akT("layout.ws_active", "ЗВ'ЯЗОК АКТИВНИЙ (WS)"),
         class: "bg-green-500 animate-pulse",
-    } : {text: "ПЕРЕПІДКЛЮЧЕННЯ...", class: "bg-amber-500"}
+    } : {
+        text: akT("layout.ws_reconnecting", "ПЕРЕПІДКЛЮЧЕННЯ..."),
+        class: "bg-amber-500",
+    }
 }
 
 function createQueueWebSocket({onMessage, onOpen, onClose}) {
@@ -70,8 +93,12 @@ function parseSizeNum(key) {
 
 function parseSizeCat(key) {
     const lower = String(key).toLowerCase()
-    if (lower.includes("хок") || lower.includes("hok")) return "(хок.)"
-    if (lower.includes("фіг")) return "(фіг.)"
+    if (lower.includes("хок") || lower.includes("hok")) {
+        return `(${akT("layout.size_hockey_short", akLocaleFallback("хок.", "hok."))})`
+    }
+    if (lower.includes("фіг") || lower.includes("fig")) {
+        return `(${akT("layout.size_figure_short", akLocaleFallback("фіг.", "fig."))})`
+    }
     const match = String(key).match(/\((.*?)\)/)
     return match ? `(${match[1]})` : ""
 }
@@ -87,8 +114,12 @@ function formatSizeKey(key) {
     const parts = String(key).split("(")
     if (parts.length < 2) return key
     const num = parts[0].trim()
-    const cat = parts[1].replace(")", "").trim()
-    const shortCat = cat.startsWith("фіг") ? "фіг." : (cat.startsWith("хок") ? "хок." : cat)
+    const cat = parts[1].replace(")", "").trim().toLowerCase()
+    const shortCat = (cat.startsWith("фіг") || cat.startsWith("fig"))
+        ? akT("layout.size_figure_short", akLocaleFallback("фіг.", "fig."))
+        : ((cat.startsWith("хок") || cat.startsWith("hok"))
+            ? akT("layout.size_hockey_short", akLocaleFallback("хок.", "hok."))
+            : cat)
     return `${num} (${shortCat})`
 }
 
@@ -144,7 +175,9 @@ function getSessionPhase(item, nowMs = Date.now()) {
         const diff = deadline - safeNowMs
         return {
             phase: "CALLING",
-            label: diff > 0 ? "⏳ На явку" : "⚠️ Запізнення",
+            label: diff > 0
+                ? akT("phase.calling_wait", "⏳ На явку")
+                : akT("phase.calling_late", "⚠️ Запізнення"),
             time: formatMs(Math.abs(diff)),
             overdue: diff <= 0,
         }
@@ -157,13 +190,13 @@ function getSessionPhase(item, nowMs = Date.now()) {
         const durationMs = (item.duration_minutes || 60) * 60 * 1000
         const exitLacingStartMs = endMs - lacingWindowMs
         const entryLacingEndMs = exitLacingStartMs - durationMs
-        const freezePrefix = isFrozen ? "⏸️ " : ""
+        const freezePrefix = isFrozen ? akT("phase.frozen_prefix", "⏸️ ") : ""
 
         if (item.session_start && effectiveNow < entryLacingEndMs) {
             return {
                 phase: "LACING",
                 canSkip: true,
-                label: `${freezePrefix}👟 Перевзування вхід`,
+                label: `${freezePrefix}${akT("phase.lacing_in", "👟 Перевзування вхід")}`,
                 time: formatMs(entryLacingEndMs - effectiveNow),
                 overdue: false,
                 frozen: isFrozen,
@@ -174,7 +207,7 @@ function getSessionPhase(item, nowMs = Date.now()) {
             return {
                 phase: "LACING",
                 canSkip: false,
-                label: `${freezePrefix}👟 Перевзування вихід`,
+                label: `${freezePrefix}${akT("phase.lacing_out", "👟 Перевзування вихід")}`,
                 time: formatMs(endMs - effectiveNow),
                 overdue: false,
                 frozen: isFrozen,
@@ -189,7 +222,13 @@ function getSessionPhase(item, nowMs = Date.now()) {
         return {
             phase: "SKATING",
             canSkip: false,
-            label: isFrozen ? (!isPastEnd ? "⏸️ Зупинено" : "⏸️ Overtime зафіксовано") : (!isPastEnd ? "⛸️ На льоду" : "Час вийшов!"),
+            label: isFrozen
+                ? (!isPastEnd
+                    ? akT("phase.frozen_skating", "⏸️ Зупинено")
+                    : akT("phase.frozen_overtime", "⏸️ Overtime зафіксовано"))
+                : (!isPastEnd
+                    ? akT("phase.skating", "⛸️ На льоду")
+                    : akT("phase.expired", "Час вийшов!")),
             time: formatMs(displayMs),
             overdue: isPastEnd,
             frozen: isFrozen,
@@ -276,17 +315,22 @@ function inventoryMixin() {
         formatCountdown(targetTimestamp, currentTime) {
             const nowTime = currentTime !== undefined ? currentTime : this.now
             const target = Number(targetTimestamp)
-            if (!target || Number.isNaN(target)) return "—"
+            if (!target || Number.isNaN(target)) return akT("layout.dash_short", "—")
 
             const currentSec = nowTime > 10000000000 ? Math.floor(nowTime / 1000) : nowTime
             const targetSec = target > 10000000000 ? Math.floor(target / 1000) : target
 
             const diff = targetSec - currentSec
-            if (diff <= 0) return "0 с"
+            if (diff <= 0) return akT("layout.seconds_short", "{secs} с", { secs: 0 })
 
             const mins = Math.floor(diff / 60)
             const secs = diff % 60
-            return mins > 0 ? `${mins} хв ${String(secs).padStart(2, "0")} с` : `${secs} с`
+            return mins > 0
+                ? akT("layout.minutes_seconds_short", "{mins} хв {secs} с", {
+                    mins,
+                    secs: String(secs).padStart(2, "0"),
+                })
+                : akT("layout.seconds_short", "{secs} с", { secs })
         },
     }
 }

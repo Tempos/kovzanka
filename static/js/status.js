@@ -23,6 +23,25 @@ function statusApp() {
             }
         },
 
+        get statusCode() {
+            const raw = String(this.data.status || "").trim().toUpperCase()
+            if (raw === "ЧЕКАЄ" || raw === "WAITING") return "WAITING"
+            if (raw === "ВИКЛИКАЄТЬСЯ" || raw === "CALLING" || raw === "CALLED") return "CALLING"
+            if (raw === "ОБСЛУГОВУЄТЬСЯ" || raw === "SERVED") return "SERVED"
+            if (raw === "ПОВЕРНЕНО" || raw === "RETURNED") return "RETURNED"
+            if (raw === "СКАСОВАНО" || raw === "CANCELLED" || raw === "DONE") return "CANCELLED"
+            if (raw === "НЕ ЗНАЙДЕНО" || raw === "NOT_FOUND") return "NOT_FOUND"
+            return raw
+        },
+
+        get statusLabel() {
+            const code = this.statusCode
+            if (!code) return akT("status_page.loading", "Завантаження...")
+            if (code === "NOT_FOUND") return akT("status_page.not_found", "НЕ ЗНАЙДЕНО")
+            const fallback = this.data.status || code
+            return akT(`status.${code}`, fallback)
+        },
+
         // --- ACTIONS & NAVIGATION ---
         searchTicket() {
             const ticketNum = parseInt(this.inputTicket)
@@ -41,9 +60,9 @@ function statusApp() {
             await this.fetchQueue()
             try {
                 const res = await fetch(`/api/public/status/ticket/${this.ticketNumber}`)
-                if (res.ok) {this.apiData = await res.json()}
-                else if (!this.apiData.status) {this.apiData = {status: "НЕ ЗНАЙДЕНО"}}
-            } catch (e) {console.error("Помилка завантаження статусу:", e)}
+                if (res.ok) { this.apiData = await res.json() }
+                else if (!this.apiData.status) { this.apiData = { status: "NOT_FOUND" } }
+            } catch (e) { console.error("Помилка завантаження статусу:", e) }
         },
 
         // --- LIFECYCLE ---

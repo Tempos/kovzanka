@@ -58,14 +58,15 @@ def currency_to_iso_code(currency: str) -> int:
 
 
 def map_monobank_status(status: str) -> PaymentStatus:
-    normalized = status.lower()
-    if normalized == "success":
-        return PaymentStatus.PAID
-    if normalized in {"failure", "expired"}:
-        return PaymentStatus.FAILED
-    if normalized == "reversed":
-        return PaymentStatus.REFUNDED
-    return PaymentStatus.PENDING
+    match status.lower():
+        case "success":
+            return PaymentStatus.PAID
+        case "failure" | "expired":
+            return PaymentStatus.FAILED
+        case "reversed":
+            return PaymentStatus.REFUNDED
+        case _:
+            return PaymentStatus.PENDING
 
 
 def _validate_redirect_url(redirect_url: str | None) -> str | None:
@@ -110,18 +111,10 @@ class MonobankClient:
         self._pubkey_refresh_cooldown = max(0.0, float(pubkey_refresh_cooldown))
 
     def _headers(self) -> dict[str, str]:
-        return {
-            "X-Token": self.token,
-            "Content-Type": "application/json",
-        }
+        return {"X-Token": self.token, "Content-Type": "application/json"}
 
     def _request_json(
-        self,
-        method: str,
-        path: str,
-        *,
-        json_body: dict[str, Any] | None = None,
-        params: dict[str, Any] | None = None,
+        self, method: str, path: str, *, json_body: dict[str, Any] | None = None, params: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         url = urljoin(f"{self.base_url}/", path.lstrip("/"))
         if self._http_client is not None:
@@ -226,17 +219,10 @@ class MonobankClient:
         if not isinstance(invoice_id, str) or not isinstance(page_url, str):
             raise MonobankApiError("Monobank invoice response missing invoiceId or pageUrl")
 
-        return MonobankInvoiceResult(
-            invoice_id=invoice_id,
-            page_url=page_url,
-            raw_response=data,
-        )
+        return MonobankInvoiceResult(invoice_id=invoice_id, page_url=page_url, raw_response=data)
 
     def cancel_invoice(
-        self,
-        invoice_id: str,
-        ext_ref: str | None = None,
-        amount: Decimal | None = None,
+        self, invoice_id: str, ext_ref: str | None = None, amount: Decimal | None = None
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {"invoiceId": invoice_id}
         if ext_ref:
@@ -245,17 +231,8 @@ class MonobankClient:
             payload["amount"] = to_minor_units(amount)
         return self._request_json("POST", "/api/merchant/invoice/cancel", json_body=payload)
 
-    def refund_invoice(
-        self,
-        invoice_id: str,
-        *,
-        amount: Decimal,
-        ext_ref: str | None = None,
-    ) -> dict[str, Any]:
-        payload: dict[str, Any] = {
-            "invoiceId": invoice_id,
-            "amount": to_minor_units(amount),
-        }
+    def refund_invoice(self, invoice_id: str, *, amount: Decimal, ext_ref: str | None = None) -> dict[str, Any]:
+        payload: dict[str, Any] = {"invoiceId": invoice_id, "amount": to_minor_units(amount)}
         if ext_ref:
             payload["extRef"] = ext_ref
         return self._request_json("POST", "/api/merchant/invoice/cancel", json_body=payload)
@@ -265,10 +242,7 @@ class MonobankGateway(PaymentGateway):
     provider = PaymentProvider.MONOBANK
 
     def __init__(
-        self,
-        client: MonobankClient | None = None,
-        webhook_url: str | None = None,
-        require_webhook_url: bool = True,
+        self, client: MonobankClient | None = None, webhook_url: str | None = None, require_webhook_url: bool = True
     ) -> None:
         self.client = client or MonobankClient()
         resolved_webhook_url = webhook_url if webhook_url is not None else os.getenv("MONOBANK_WEBHOOK_URL")
@@ -298,17 +272,9 @@ class MonobankGateway(PaymentGateway):
             redirect_url=return_url,
             webhook_url=self.webhook_url,
         )
-        return CheckoutSessionResult(
-            external_session_id=invoice.invoice_id,
-            checkout_url=invoice.page_url,
-        )
+        return CheckoutSessionResult(external_session_id=invoice.invoice_id, checkout_url=invoice.page_url)
 
-    def verify_and_parse_webhook(
-        self,
-        *,
-        headers: dict[str, str],
-        body: bytes,
-    ) -> WebhookEventResult:
+    def verify_and_parse_webhook(self, *, headers: dict[str, str], body: bytes) -> WebhookEventResult:
         normalized_headers = {k.lower(): v for k, v in headers.items()}
         self.client.verify_webhook_signature(body, normalized_headers.get("x-sign"))
 
@@ -330,19 +296,10 @@ class MonobankGateway(PaymentGateway):
         )
 
     def refund(
-        self,
-        *,
-        external_transaction_id: str,
-        amount: Decimal,
-        currency: str,
-        reason: str | None = None,
+        self, *, external_transaction_id: str, amount: Decimal, currency: str, reason: str | None = None
     ) -> bool:
         if not external_transaction_id or amount <= Decimal("0"):
             return False
         currency_to_iso_code(currency)
-        self.client.refund_invoice(
-            external_transaction_id,
-            amount=amount,
-            ext_ref=reason,
-        )
+        self.client.refund_invoice(external_transaction_id, amount=amount, ext_ref=reason)
         return True

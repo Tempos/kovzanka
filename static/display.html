@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<html lang="uk" class="h-full">
+<html lang="uk" class="h-full" x-data :lang="$store.i18n?.locale || 'uk'">
 <head>
     <meta charset="UTF-8">
     <meta content="width=device-width, initial-scale=1.0" name="viewport">
     <link rel="icon" href="/static/brand/logo-small-white.png" type="image/png">
     <link rel="shortcut icon" href="/static/brand/logo-small-white.png" type="image/png">
-    <title>Табло черги - Ковзанка</title>
+    <title x-text="$store.i18n?.ready ? $t('display_page.title') : 'Табло черги - Ковзанка'">Табло черги - Ковзанка</title>
+    <script src="/static/js/i18n.js"></script>
     <script defer src="/static/js/alpine.js"></script>
     <script src="/static/js/tailwind.js"></script>
     <script src="/static/js/shared.js"></script>
@@ -15,9 +16,12 @@
     <script defer src="/static/js/akulamama.js"></script>
 </head>
 <body class="ak-site ak-display font-sans" x-data="displayApp()">
-<header class="ak-header !max-w-none w-full">
-    <a href="/" class="ak-logo" aria-label="Акула Мама — головна"><img src="/static/brand/logo.png" alt="Акула Мама"><span>Ковзанка</span></a>
-    <h1 class="text-xl sm:text-2xl md:text-3xl font-black uppercase tracking-wider text-blue-400 text-center flex-1">Електронна Черга</h1>
+<header class="ak-header !max-w-none w-full" x-data>
+    <a href="/" class="ak-logo" :aria-label="$store.i18n?.ready ? $t('layout.brand_logo_aria') : 'Акула Мама — головна'" aria-label="Акула Мама — головна">
+        <img src="/static/brand/logo.png" :alt="$store.i18n?.ready ? $t('layout.brand_logo_alt') : 'Акула Мама'" alt="Акула Мама">
+        <span x-text="$store.i18n?.ready ? $t('layout.brand_name') : 'Ковзанка'">Ковзанка</span>
+    </a>
+    <h1 class="text-xl sm:text-2xl md:text-3xl font-black uppercase tracking-wider text-blue-400 text-center flex-1" x-text="$store.i18n?.ready ? $t('display_page.heading') : 'Електронна Черга'">Електронна Черга</h1>
     {% include "templates/nav.html" %}
 </header>
 
@@ -27,46 +31,46 @@
         <div class="ak-display-toolbar relative flex items-center justify-end gap-1.5 sm:gap-3 mb-1 shrink-0">
             <!-- Загальна кількість людей та квитків ліворуч -->
             <div class="mr-auto flex items-center gap-2 px-2.5 py-1 rounded-lg bg-blue-950/90 border border-blue-500/40 text-xs font-mono text-blue-200 shrink-0">
-                <span class="text-blue-400 uppercase">Всього:</span>
-                <span class="font-bold text-blue-300" x-text="totalPeopleCount + ' осіб'"></span>
+                <span class="text-blue-400 uppercase" x-text="$store.i18n?.ready ? $t('display_page.total_label') : 'Всього:'">Всього:</span>
+                <span class="font-bold text-blue-300" x-text="$store.i18n?.ready ? $t('display_page.total_people', { count: totalPeopleCount }) : (totalPeopleCount + ' осіб')"></span>
                 <span class="text-blue-500/60">·</span>
-                <span class="text-blue-200" x-text="totalTicketsCount + ' тал.'"></span>
+                <span class="text-blue-200" x-text="$store.i18n?.ready ? $t('display_page.total_tickets', { count: totalTicketsCount }) : (totalTicketsCount + ' тал.')"></span>
             </div>
             <!-- Заголовок для телефона (шапка там прихована) -->
-            <span class="ak-phone-only text-xs font-black uppercase tracking-wider text-blue-400 text-center truncate">Електронна черга</span>
+            <span class="ak-phone-only text-xs font-black uppercase tracking-wider text-blue-400 text-center truncate" x-text="$store.i18n?.ready ? $t('display_page.phone_heading') : 'Електронна черга'">Електронна черга</span>
 
             <!-- Hide Calling Button -->
             <button @click="hideCalling = !hideCalling" :class="hideCalling ? 'bg-green-500/20 border-green-400/60 text-green-300' : 'bg-transparent text-gray-300 hover:text-white border-gray-700/60'"
-                    class="hover:bg-white/10 px-2 py-1 rounded-lg border text-xs font-mono transition flex items-center justify-center" :title="hideCalling ? 'Показати блок Запрошуються' : 'Сховати блок Запрошуються'">
+                    class="hover:bg-white/10 px-2 py-1 rounded-lg border text-xs font-mono transition flex items-center justify-center" :title="hideCalling ? ($store.i18n?.ready ? $t('display_page.hide_calling_show') : 'Показати блок Запрошуються') : ($store.i18n?.ready ? $t('display_page.hide_calling_hide') : 'Сховати блок Запрошуються')">
                 <span>📣</span>
             </button>
 
             <!-- Hide Waiting Button -->
             <button @click="hideWaiting = !hideWaiting" :class="hideWaiting ? 'bg-yellow-500/20 border-yellow-400/60 text-yellow-300' : 'bg-transparent text-gray-300 hover:text-white border-gray-700/60'"
-                    class="hover:bg-white/10 px-2 py-1 rounded-lg border text-xs font-mono transition flex items-center justify-center" :title="hideWaiting ? 'Показати блок Готуються' : 'Сховати блок Готуються'">
+                    class="hover:bg-white/10 px-2 py-1 rounded-lg border text-xs font-mono transition flex items-center justify-center" :title="hideWaiting ? ($store.i18n?.ready ? $t('display_page.hide_waiting_show') : 'Показати блок Готуються') : ($store.i18n?.ready ? $t('display_page.hide_waiting_hide') : 'Сховати блок Готуються')">
                 <span>⏳</span>
             </button>
 
             <!-- Toggle Hide In Ice Button -->
             <button @click="hideOnIce = !hideOnIce" :class="hideOnIce ? 'bg-blue-500/20 border-blue-400/60 text-blue-300' : 'bg-transparent text-gray-300 hover:text-white border-gray-700/60'"
-                    class="hover:bg-white/10 px-2 py-1 rounded-lg border text-xs font-mono transition flex items-center justify-center" :title="hideOnIce ? 'Показати блок На льоду' : 'Сховати блок На льоду'">
+                    class="hover:bg-white/10 px-2 py-1 rounded-lg border text-xs font-mono transition flex items-center justify-center" :title="hideOnIce ? ($store.i18n?.ready ? $t('display_page.hide_ice_show') : 'Показати блок На льоду') : ($store.i18n?.ready ? $t('display_page.hide_ice_hide') : 'Сховати блок На льоду')">
                 <span>🧊</span>
             </button>
 
             <!-- Toggle TV QR Overlay Button -->
             <button @click="showQr = !showQr" :class="showQr ? 'bg-blue-500/25 border-blue-400/70 text-blue-200' : 'bg-transparent text-gray-300 hover:text-white border-gray-700/60'"
-                    class="hidden md:inline-flex hover:bg-white/10 px-2.5 py-1 rounded-lg border text-xs font-mono font-bold transition items-center gap-1.5" :title="showQr ? 'Сховати QR-код табло' : 'Показати QR-код табло'"><span>QR</span>
+                    class="hidden md:inline-flex hover:bg-white/10 px-2.5 py-1 rounded-lg border text-xs font-mono font-bold transition items-center gap-1.5" :title="showQr ? ($store.i18n?.ready ? $t('display_page.qr_hide_title') : 'Сховати QR-код табло') : ($store.i18n?.ready ? $t('display_page.qr_show') : 'Показати QR-код табло')"><span>QR</span>
             </button>
 
             <!-- Toggle Dynamic / Constant Blocks Button -->
             <button @click="toggleDynamicBlocks()" :class="dynamicBlocks ? 'bg-indigo-500/20 border-indigo-400/60 text-indigo-300' : 'bg-amber-500/20 border-amber-400/60 text-amber-200'"
-                    class="hover:bg-white/10 px-2 py-1 rounded-lg border text-xs font-mono transition flex items-center gap-1" :title="dynamicBlocks ? 'Динамічні блоки увімкнено (натисніть для фіксованого показу)' : 'Фіксований показ блоків (натисніть для динамічного режиму)'">
+                    class="hover:bg-white/10 px-2 py-1 rounded-lg border text-xs font-mono transition flex items-center gap-1" :title="dynamicBlocks ? ($store.i18n?.ready ? $t('display_page.dynamic_on_title') : 'Динамічні блоки увімкнено (натисніть для фіксованого показу)') : ($store.i18n?.ready ? $t('display_page.dynamic_off_title') : 'Фіксований показ блоків (натисніть для динамічного режиму)')">
                 <span x-text="dynamicBlocks ? '⚡' : '📌'"></span>
                 <span class="hidden sm:inline"></span>
             </button>
 
             <!-- Fullscreen Toggle Button -->
-            <button @click="toggleFullScreen()" :title="isFullscreen ? 'Вийти з повного екрана' : 'На весь екран'"
+            <button @click="toggleFullScreen()" :title="isFullscreen ? ($store.i18n?.ready ? $t('display_page.fullscreen_exit') : 'Вийти з повного екрана') : ($store.i18n?.ready ? $t('display_page.fullscreen_enter') : 'На весь екран')"
                     class="ak-fs-btn bg-transparent hover:bg-white/10 text-gray-300 hover:text-white p-1.5 sm:p-2 rounded-lg border border-gray-700/60 text-sm font-mono transition flex items-center justify-center">
                 <span class="text-sm sm:text-base leading-none" x-text="isFullscreen ? '🗗' : '🗖'"></span>
             </button>
@@ -90,8 +94,8 @@
              }">
             <template x-if="queueLoadError && queue.length === 0">
                 <div class="px-4 py-2.5 rounded-xl bg-red-950/85 border border-red-500/50 text-red-200 text-xs sm:text-sm font-mono flex items-center justify-between gap-3 shrink-0">
-                    <span>⚠️ Помилка завантаження черги. Перевірте з'єднання або дочекайтесь оновлення.</span>
-                    <button type="button" @click="fetchQueue()" class="px-2.5 py-1 rounded bg-red-800/70 hover:bg-red-700 text-white text-xs font-bold transition shrink-0">
+                    <span x-text="$store.i18n?.ready ? $t('display_page.load_error') : '⚠️ Помилка завантаження черги. Перевірте з\'єднання або дочекайтесь оновлення.'">⚠️ Помилка завантаження черги. Перевірте з'єднання або дочекайтесь оновлення.</span>
+                    <button type="button" @click="fetchQueue()" class="px-2.5 py-1 rounded bg-red-800/70 hover:bg-red-700 text-white text-xs font-bold transition shrink-0" x-text="$store.i18n?.ready ? $t('display_page.retry') : 'Повторити'">
                         Повторити
                     </button>
                 </div>
@@ -103,28 +107,28 @@
                 <div x-show="showCalling" class="bg-gray-800/80 rounded-2xl p-3.5 border border-green-500/30 shadow-xl flex flex-col min-h-0 h-full md:col-span-1" :class="callingItems.length === 0 ? 'ak-block-empty' : ''">
                     <h2 class="text-sm sm:text-base font-bold text-green-400 mb-2 flex items-center uppercase tracking-wide shrink-0">
                         <span class="inline-block w-2.5 h-2.5 bg-green-500 rounded-full mr-2 animate-ping"></span>
-                        <span>Запрошуються</span>
-                        <span class="ml-2 px-2 py-0.5 text-xs font-mono rounded-md bg-green-950/90 border border-green-500/40 text-green-300" x-text="callingPeopleCount + ' осіб · ' + callingItems.length + ' тал.'"></span>
+                        <span x-text="$store.i18n?.ready ? $t('display_page.calling_title') : 'Запрошуються'">Запрошуються</span>
+                        <span class="ml-2 px-2 py-0.5 text-xs font-mono rounded-md bg-green-950/90 border border-green-500/40 text-green-300" x-text="$store.i18n?.ready ? $t('display_page.block_counter', { people: callingPeopleCount, tickets: callingItems.length }) : (callingPeopleCount + ' осіб · ' + callingItems.length + ' тал.')"></span>
                     </h2>
                     <div class="ak-tiles overflow-y-auto pr-1 flex-1 min-h-0 content-start">
                         <template :key="item.id" x-for="item in callingItems">
                             <div class="bg-green-950/80 border-2 border-green-500 rounded-lg p-1.5 text-center flex flex-col justify-center gap-0.5 h-[95px] shrink-0" x-data="{ get phase() { return getSessionPhase(item, now) } }">
                                 <span class="tile-num text-xl sm:text-2xl font-mono block leading-none tracking-tight text-green-300">
                                     <span class="font-extrabold" x-text="'#' + item.ticket_number"></span>
-                                    <span class="tile-people font-normal opacity-85" x-text="' (' + getItemPeopleCount(item) + ' ос.)'"></span>
+                                    <span class="tile-people font-normal opacity-85" x-text="' (' + ($store.i18n?.ready ? $t('common.people_count', { count: getItemPeopleCount(item) }) : (getItemPeopleCount(item) + ' ос.')) + ')'"></span>
                                 </span>
                                 <template x-if="phase">
-                                    <div class="tile-line text-[11px] sm:text-xs font-mono font-bold leading-tight truncate" :class="phase.overdue ? 'text-red-400 animate-pulse' : 'text-amber-300'" x-text="(phase.overdue ? 'Запізнення: +' : 'Явка: ') + phase.time"></div>
+                                    <div class="tile-line text-[11px] sm:text-xs font-mono font-bold leading-tight truncate" :class="phase.overdue ? 'text-red-400 animate-pulse' : 'text-amber-300'" x-text="phase.overdue ? ($store.i18n?.ready ? $t('display_page.calling_overdue', { time: phase.time }) : ('Запізнення: +' + phase.time)) : ($store.i18n?.ready ? $t('display_page.calling_arrive', { time: phase.time }) : ('Явка: ' + phase.time))"></div>
                                 </template>
                                 <template x-if="!phase">
-                                    <div class="tile-line text-[11px] sm:text-xs text-gray-300 font-mono font-semibold leading-tight truncate" x-text="'Час: ' + item.duration_minutes + ' хв'"></div>
+                                    <div class="tile-line text-[11px] sm:text-xs text-gray-300 font-mono font-semibold leading-tight truncate" x-text="$store.i18n?.ready ? $t('display_page.time_prefix', { minutes: item.duration_minutes }) : ('Час: ' + item.duration_minutes + ' хв')"></div>
                                 </template>
                                 <div class="tile-sizes text-[10px] sm:text-[11px] text-gray-100 font-mono font-semibold leading-tight line-clamp-2 break-words" :title="formatSizesSummary(item.shoe_sizes, 500)" x-text="formatSizesSummary(item.shoe_sizes)"></div>
                             </div>
                         </template>
                     </div>
                     <template x-if="callingItems.length === 0">
-                        <div class="text-center py-6 text-gray-500 font-medium text-sm m-auto">Немає активних викликів</div>
+                        <div class="text-center py-6 text-gray-500 font-medium text-sm m-auto" x-text="$store.i18n?.ready ? $t('display_page.calling_empty') : 'Немає активних викликів'">Немає активних викликів</div>
                     </template>
 
                     <!-- Embedded QR inside INVITATIONS (hidden when calling reaches max rows) -->
@@ -141,17 +145,17 @@
                 <!-- QUEUED -->
                 <div x-show="showWaiting" class="bg-gray-800/80 rounded-2xl p-3.5 border border-gray-700 shadow-xl flex flex-col min-h-0 h-full" :class="[waitingItems.length === 0 ? 'ak-block-empty' : '', !showCalling ? 'md:col-span-3' : 'md:col-span-2']">
                     <h2 class="text-sm sm:text-base font-bold text-yellow-400 mb-2 flex items-center uppercase tracking-wide shrink-0">
-                        <span>Готуються (Очікують)</span>
-                        <span class="ml-2 px-2 py-0.5 text-xs font-mono rounded-md bg-blue-950/90 border border-blue-500/40 text-blue-300" x-text="waitingPeopleCount + ' осіб · ' + waitingItems.length + ' тал.'"></span>
+                        <span x-text="$store.i18n?.ready ? $t('display_page.waiting_title') : 'Готуються (Очікують)'">Готуються (Очікують)</span>
+                        <span class="ml-2 px-2 py-0.5 text-xs font-mono rounded-md bg-blue-950/90 border border-blue-500/40 text-blue-300" x-text="$store.i18n?.ready ? $t('display_page.block_counter', { people: waitingPeopleCount, tickets: waitingItems.length }) : (waitingPeopleCount + ' осіб · ' + waitingItems.length + ' тал.')"></span>
                     </h2>
                     <div class="ak-tiles overflow-y-auto pr-1 flex-1 min-h-0 content-start">
                         <template :key="item.id" x-for="item in waitingItems">
                             <div class="bg-gray-900 border border-gray-700 rounded-lg p-1.5 text-center flex flex-col justify-center gap-0.5 h-[95px] shrink-0">
                                 <span class="tile-num text-xl sm:text-2xl font-mono block leading-none tracking-tight text-yellow-300">
                                     <span class="font-extrabold" x-text="'#' + item.ticket_number"></span>
-                                    <span class="tile-people font-normal opacity-85" x-text="' (' + getItemPeopleCount(item) + ' ос.)'"></span>
+                                    <span class="tile-people font-normal opacity-85" x-text="' (' + ($store.i18n?.ready ? $t('common.people_count', { count: getItemPeopleCount(item) }) : (getItemPeopleCount(item) + ' ос.')) + ')'"></span>
                                 </span>
-                                <div class="tile-line text-[11px] sm:text-xs text-gray-300 font-mono font-semibold leading-tight truncate" x-text="'Час: ' + item.duration_minutes + ' хв'"></div>
+                                <div class="tile-line text-[11px] sm:text-xs text-gray-300 font-mono font-semibold leading-tight truncate" x-text="$store.i18n?.ready ? $t('display_page.time_prefix', { minutes: item.duration_minutes }) : ('Час: ' + item.duration_minutes + ' хв')"></div>
                                 <div class="tile-sizes text-[10px] sm:text-[11px] text-gray-100 font-mono font-semibold leading-tight line-clamp-2 break-words" :title="formatSizesSummary(item.shoe_sizes, 500)"
                                      x-text="typeof formatSizesSummary === 'function' ? formatSizesSummary(item.shoe_sizes) : (Array.isArray(item.shoe_sizes) ? item.shoe_sizes.join(', ') : (item.shoe_sizes || '—'))">
                                 </div>
@@ -159,7 +163,7 @@
                         </template>
                     </div>
                     <template x-if="waitingItems.length === 0">
-                        <div class="text-center py-6 text-gray-500 font-medium text-sm m-auto">Черга порожня</div>
+                        <div class="text-center py-6 text-gray-500 font-medium text-sm m-auto" x-text="$store.i18n?.ready ? $t('display_page.waiting_empty') : 'Черга порожня'">Черга порожня</div>
                     </template>
                 </div>
             </div>
@@ -168,8 +172,8 @@
             <div x-show="showOnIce" class="bg-gray-800/80 rounded-2xl p-3 border border-blue-500/30 shadow-xl w-full flex flex-col min-h-0 bottom-section-wrapper h-full" :class="servedItems.length === 0 ? 'ak-block-empty' : ''">
                 <h2 class="text-sm sm:text-base font-bold text-blue-400 mb-2 uppercase tracking-wide flex items-center shrink-0">
                     <span class="inline-block w-2 h-2 bg-blue-500 rounded-full mr-2"></span>
-                    <span>На льоду (Обслуговуються)</span>
-                    <span class="ml-2 px-2 py-0.5 text-xs font-mono rounded-md bg-blue-950/90 border border-blue-500/40 text-blue-300" x-text="servedPeopleCount + ' осіб · ' + servedItems.length + ' тал.'"></span>
+                    <span x-text="$store.i18n?.ready ? $t('display_page.ice_title') : 'На льоду (Обслуговуються)'">На льоду (Обслуговуються)</span>
+                    <span class="ml-2 px-2 py-0.5 text-xs font-mono rounded-md bg-blue-950/90 border border-blue-500/40 text-blue-300" x-text="$store.i18n?.ready ? $t('display_page.block_counter', { people: servedPeopleCount, tickets: servedItems.length }) : (servedPeopleCount + ' осіб · ' + servedItems.length + ' тал.')"></span>
                 </h2>
                 <div class="ak-tiles overflow-y-auto pr-1 flex-1 min-h-0 content-start">
                     <template :key="item.id" x-for="item in servedItems">
@@ -177,7 +181,7 @@
                              :class="isOverdue(item.session_end, item, now) ? 'bg-red-950/80 border-red-500 animate-pulse' : (phase?.phase === 'LACING' ? 'bg-teal-950/80 border-teal-500/60' : 'bg-blue-950/80 border-blue-500/50')">
                             <span class="tile-num text-xl sm:text-2xl font-mono block leading-none tracking-tight" :class="isOverdue(item.session_end, item, now) ? 'text-red-300' : (phase?.phase === 'LACING' ? 'text-teal-300' : 'text-blue-300')">
                                 <span class="font-extrabold" x-text="'#' + item.ticket_number"></span>
-                                <span class="tile-people font-normal opacity-85" x-text="' (' + getItemPeopleCount(item) + ' ос.)'"></span>
+                                <span class="tile-people font-normal opacity-85" x-text="' (' + ($store.i18n?.ready ? $t('common.people_count', { count: getItemPeopleCount(item) }) : (getItemPeopleCount(item) + ' ос.')) + ')'"></span>
                             </span>
                             <div class="tile-sizes text-[10px] sm:text-[11px] text-gray-100 font-mono font-semibold leading-tight line-clamp-1 break-words" :title="formatSizesSummary(item.shoe_sizes, 500)" x-text="formatSizesSummary(item.shoe_sizes)"></div>
                             <div class="pt-0.5 mt-0.5 border-t border-gray-700/60 font-mono leading-none">
@@ -190,18 +194,18 @@
                                 <template x-if="(!phase || phase.phase !== 'LACING') && item.session_end">
                                     <div>
                                         <span class="tile-line text-[11px] sm:text-xs font-bold tracking-tight block" :class="isOverdue(item.session_end, item, now) ? 'text-red-400' : 'text-blue-200'" x-text="getRemainingTime(item.session_end, item, now)"></span>
-                                        <span class="tile-label text-[8px] uppercase tracking-tighter block" :class="isOverdue(item.session_end, item, now) ? 'text-red-400 font-bold' : 'text-gray-400'" x-text="isOverdue(item.session_end, item, now) ? 'Час вийшов!' : 'залишилось'"></span>
+                                        <span class="tile-label text-[8px] uppercase tracking-tighter block" :class="isOverdue(item.session_end, item, now) ? 'text-red-400 font-bold' : 'text-gray-400'" x-text="isOverdue(item.session_end, item, now) ? ($store.i18n?.ready ? $t('display_page.ice_expired') : 'Час вийшов!') : ($store.i18n?.ready ? $t('display_page.ice_remaining') : 'залишилось')"></span>
                                     </div>
                                 </template>
                                 <template x-if="!item.session_end">
-                                    <span class="tile-line text-[11px] sm:text-xs text-gray-300 font-semibold" x-text="item.duration_minutes + ' хв'"></span>
+                                    <span class="tile-line text-[11px] sm:text-xs text-gray-300 font-semibold" x-text="$store.i18n?.ready ? $t('common.minutes_short', { minutes: item.duration_minutes }) : (item.duration_minutes + ' хв')"></span>
                                 </template>
                             </div>
                         </div>
                     </template>
                 </div>
                 <template x-if="servedItems.length === 0">
-                    <div class="text-center py-2 text-gray-500 font-medium text-xs m-auto">Наразі нікого немає на льоду</div>
+                    <div class="text-center py-2 text-gray-500 font-medium text-xs m-auto" x-text="$store.i18n?.ready ? $t('display_page.ice_empty') : 'Наразі нікого немає на льоду'">Наразі нікого немає на льоду</div>
                 </template>
             </div>
         </div>
@@ -209,18 +213,20 @@
 
     <!-- Floating TV QR Overlay (zero impact on grid layout) -->
     <div x-show="showQr" x-transition class="hidden md:flex fixed bottom-5 right-6 z-40 items-center gap-4 bg-gray-900/95 backdrop-blur-md border-2 border-blue-500/50 rounded-2xl p-4 shadow-2xl">
-        <img src="/static/brand/ak_dash_qr.svg" alt="QR-код табло черги kovzanka.akulamama.com/display" class="w-36 h-36 xl:w-44 xl:h-44 object-contain rounded-xl bg-white p-1.5 shrink-0">
+        <img src="/static/brand/ak_dash_qr.svg" :alt="$store.i18n?.ready ? $t('display_page.qr_img_alt') : 'QR-код табло черги kovzanka.akulamama.com/display'" alt="QR-код табло черги kovzanka.akulamama.com/display" class="w-36 h-36 xl:w-44 xl:h-44 object-contain rounded-xl bg-white p-1.5 shrink-0">
         <div class="text-left leading-snug pr-1">
-            <div class="text-xs font-bold uppercase tracking-wider text-blue-400">Відкрити табло</div>
+            <div class="text-xs font-bold uppercase tracking-wider text-blue-400" x-text="$store.i18n?.ready ? $t('display_page.qr_open') : 'Відкрити табло'">Відкрити табло</div>
             <div class="text-base xl:text-lg font-mono font-extrabold text-white mt-0.5 break-all">kovzanka.akulamama.com/display</div>
-            <div class="text-xs text-gray-300 mt-1">Скануйте, щоб відкрити це табло</div>
-            <button @click="showQr = false" class="mt-2.5 px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 border border-gray-600 text-[11px] font-mono text-gray-300 transition">
+            <div class="text-xs text-gray-300 mt-1" x-text="$store.i18n?.ready ? $t('display_page.qr_scan') : 'Скануйте, щоб відкрити це табло'">Скануйте, щоб відкрити це табло</div>
+            <button @click="showQr = false" class="mt-2.5 px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 border border-gray-600 text-[11px] font-mono text-gray-300 transition" x-text="$store.i18n?.ready ? $t('display_page.qr_hide_btn') : 'Сховати'">
                 Сховати
             </button>
         </div>
     </div>
 </main>
-<footer class="ak-footer !max-w-none w-full !px-8">
-    <span>© Акула Мама · Ковзанка</span><span>Час для руху. Місце для вражень.</span></footer>
+<footer class="ak-footer !max-w-none w-full !px-8" x-data>
+    <span x-text="$store.i18n?.ready ? $t('layout.footer_copyright') : '© Акула Мама · Ковзанка'">© Акула Мама · Ковзанка</span>
+    <span x-text="$store.i18n?.ready ? $t('layout.footer_tagline') : 'Час для руху. Місце для вражень.'">Час для руху. Місце для вражень.</span>
+</footer>
 </body>
 </html>
