@@ -213,11 +213,6 @@ function statsApp() {
             const isoDate = this.extractSeriesIsoDate(point)
             if (!isoDate) return
 
-            if (this.specificDate === isoDate) {
-                this.clearSpecificDate()
-                return
-            }
-
             this.specificDate = isoDate
             this.dateFrom = ""
             this.dateTo = ""
