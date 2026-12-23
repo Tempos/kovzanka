@@ -1,5 +1,6 @@
 (function () {
     const STORAGE_KEY = "kovzanka_lang";
+    const COOKIE_NAME = "kovzanka_lang";
     const SUPPORTED = ["uk", "en"];
     const DEFAULT_LOCALE = "uk";
 
@@ -9,16 +10,34 @@
         return SUPPORTED.includes(lower) ? lower : null;
     }
 
+    function readCookie(name) {
+        const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+        if (!match) return null;
+        try {
+            return decodeURIComponent(match[1]);
+        } catch (e) {return match[1];}
+    }
+
+    function writeCookie(name, value, maxAgeSeconds = 60 * 60 * 24 * 365) {
+        const secure = window.location.protocol === "https:" ? "; Secure" : "";
+        document.cookie = `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${maxAgeSeconds}; SameSite=Lax${secure}`;
+    }
+
     function getInitialLocale() {
         const params = new URLSearchParams(window.location.search);
         const fromUrl = normalize(params.get("lang"));
-        if (fromUrl) return fromUrl;
+        if (fromUrl) return {locale: fromUrl, fromQuery: true};
 
-        const fromStorage = normalize(localStorage.getItem(STORAGE_KEY));
-        if (fromStorage) return fromStorage;
+        const fromCookie = normalize(readCookie(COOKIE_NAME));
+        if (fromCookie) return {locale: fromCookie, fromQuery: false};
+
+        try {
+            const fromStorage = normalize(localStorage.getItem(STORAGE_KEY));
+            if (fromStorage) return {locale: fromStorage, fromQuery: false};
+        } catch (e) {}
 
         const fromNav = normalize(navigator.language);
-        return fromNav || DEFAULT_LOCALE;
+        return {locale: fromNav || DEFAULT_LOCALE, fromQuery: false};
     }
 
     function lookup(catalog, key) {
@@ -31,21 +50,49 @@
         );
     }
 
-    window.KovzankaI18n = {
-        locale: getInitialLocale(),
+    let loadSeq = 0;
+    let alpineStoreRef = null;
+
+    function syncStore(locale, ready) {
+        if (!alpineStoreRef) return;
+        alpineStoreRef.locale = locale;
+        alpineStoreRef.ready = ready;
+    }
+
+    const initial = getInitialLocale();
+
+    const api = {
+        locale: initial.locale,
         supported: SUPPORTED,
         catalog: {},
+        ready: false,
 
-        async load(locale) {
+        async load(locale, {persist = true} = {}) {
             const target = normalize(locale) || DEFAULT_LOCALE;
-            const resp = await fetch(`/api/i18n/${encodeURIComponent(target)}.json`);
-            if (!resp.ok) return this.catalog;
-            this.catalog = await resp.json();
-            this.locale = target;
-            localStorage.setItem(STORAGE_KEY, target);
-            document.documentElement.lang = target;
-            window.dispatchEvent(new CustomEvent("kovzanka:locale-changed", {detail: {locale: target}}));
-            return this.catalog;
+            const seq = ++loadSeq;
+
+            try {
+                const resp = await fetch(`/api/i18n/${encodeURIComponent(target)}.json`, {cache: "no-store"});
+                if (!resp.ok) return this.catalog;
+                const nextCatalog = await resp.json();
+
+                // Ignore responses superseded by a newer locale selection.
+                if (seq !== loadSeq) return this.catalog;
+
+                this.catalog = nextCatalog;
+                this.locale = target;
+                this.ready = true;
+
+                if (persist) {
+                    try {localStorage.setItem(STORAGE_KEY, target)} catch (e) {}
+                    writeCookie(COOKIE_NAME, target);
+                }
+
+                document.documentElement.lang = target;
+                syncStore(target, true);
+                window.dispatchEvent(new CustomEvent("kovzanka:locale-changed", {detail: {locale: target}}));
+                return this.catalog;
+            } catch (e) {return this.catalog;}
         },
 
         t(key, params = {}) {
@@ -66,20 +113,35 @@
         },
     };
 
+    window.KovzankaI18n = api;
+
+    // Persist ?lang= immediately so subsequent pages without ?lang= keep it.
+    void api.load(api.locale, {persist: initial.fromQuery});
+
     document.addEventListener("alpine:init", () => {
-        window.Alpine.magic("t", () => (key, params) => window.KovzankaI18n.t(key, params));
-        window.Alpine.store("i18n", {
-            locale: window.KovzankaI18n.locale,
-            async setLocale(lang) {
-                await window.KovzankaI18n.load(lang);
-                this.locale = window.KovzankaI18n.locale;
+        const store = {
+            locale: api.locale,
+            ready: api.ready,
+            t(key, params) {
+                // Reading this.locale registers Alpine dependency tracking for reactive re-renders.
+                void this.locale;
+                return api.t(key, params);
             },
+            async setLocale(lang) {await api.load(lang, {persist: true});},
             async toggleLocale() {
-                console.log("toggleLocale called, current:", this.locale);
                 const next = this.locale === "uk" ? "en" : "uk";
                 await this.setLocale(next);
-                console.log("toggleLocale finished, new:", this.locale);
             },
+        };
+
+        window.Alpine.store("i18n", store);
+        alpineStoreRef = window.Alpine.store("i18n");
+        syncStore(api.locale, api.ready);
+
+        window.Alpine.magic("t", () => (key, params) => {
+            const s = window.Alpine?.store?.("i18n");
+            if (s) void s.locale;
+            return api.t(key, params);
         });
     });
 })();

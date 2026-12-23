@@ -1,12 +1,13 @@
 <!DOCTYPE html>
-<html lang="uk">
+<html lang="uk" x-data :lang="$store.i18n?.locale || 'uk'">
 <head>
     <meta charset="UTF-8">
     <meta content="width=device-width, initial-scale=1.0" name="viewport">
     <link rel="icon" href="/static/brand/logo-small-white.png" type="image/png">
     <link rel="shortcut icon" href="/static/brand/logo-small-white.png" type="image/png">
-    <title>Статус у черзі</title>
+    <title x-text="$store.i18n?.ready ? $t('status_page.title') : 'Статус у черзі'">Статус у черзі</title>
     <script src="/static/js/tailwind.js"></script>
+    <script src="/static/js/i18n.js"></script>
     <script src="/static/js/shared.js"></script>
     <script src="/static/js/status.js"></script>
     <script defer src="/static/js/alpine.js"></script>
@@ -15,7 +16,10 @@
 </head>
 <body class="ak-site ak-status bg-slate-900 text-white min-h-screen flex items-center justify-center p-4" x-data="statusApp()" x-init="init()">
 <header class="ak-header">
-    <a href="/" class="ak-logo" aria-label="Акула Мама — головна"><img src="/static/brand/logo.png" alt="Акула Мама"><span>Ковзанка</span></a>
+    <a href="/" class="ak-logo" :aria-label="$store.i18n?.ready ? $t('layout.brand_logo_aria') : 'Акула Мама — головна'" aria-label="Акула Мама — головна">
+        <img src="/static/brand/logo.png" :alt="$store.i18n?.ready ? $t('layout.brand_logo_alt') : 'Акула Мама'" alt="Акула Мама">
+        <span x-text="$store.i18n?.ready ? $t('layout.brand_name') : 'Ковзанка'">Ковзанка</span>
+    </a>
     {% include "templates/nav.html" %}
 </header>
 <main class="ak-page">
@@ -24,41 +28,42 @@
         <!-- Пошукове поле, якщо номер талона відсутній в URL -->
         <template x-if="!ticketNumber">
             <div class="space-y-4">
-                <h2 class="text-xl font-bold">Введіть номер талона</h2>
+                <h2 class="text-xl font-bold" x-text="$store.i18n?.ready ? $t('status_page.prompt_title') : 'Введіть номер талона'">Введіть номер талона</h2>
                 <div class="flex gap-2">
-                    <input @keyup.enter="searchTicket()" placeholder="101" type="number" min="101" x-model="inputTicket"
+                    <input @keyup.enter="searchTicket()" :placeholder="$store.i18n?.ready ? $t('status_page.prompt_placeholder') : '101'" placeholder="101" type="number" min="101" x-model="inputTicket"
                            class="flex-1 bg-slate-900 border border-slate-700 px-4 py-2 rounded-xl text-white outline-none focus:border-blue-500">
-                    <button @click="searchTicket()" class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-xl font-bold">Знайти</button>
+                    <button @click="searchTicket()" class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-xl font-bold" x-text="$store.i18n?.ready ? $t('status_page.prompt_submit') : 'Знайти'">Знайти</button>
                 </div>
 
                 <!-- Telegram Bot QR Section (Search View) -->
                 <div class="mt-6 pt-4 border-t border-slate-700/50">
-                    <p class="text-xs text-slate-400 mb-3">Або відстежуйте чергу через Telegram-бот:</p>
+                    <p class="text-xs text-slate-400 mb-3" x-text="$store.i18n?.ready ? $t('status_page.bot_qr_prompt') : 'Або відстежуйте чергу через Telegram-бот:'">Або відстежуйте чергу через Telegram-бот:</p>
                     <a href="https://t.me/AKULAMAMA_BOT" target="_blank" class="inline-flex flex-col items-center group">
-                        <img src="/static/brand/akulamama_bot_qr.jpg" alt="@AKULAMAMA_BOT QR" class="w-36 h-36 rounded-2xl border-2 border-slate-700 group-hover:border-blue-500 transition shadow-md">
+                        <img src="/static/brand/akulamama_bot_qr.jpg" :alt="$store.i18n?.ready ? $t('status_page.bot_qr_alt') : '@AKULAMAMA_BOT QR'" alt="@AKULAMAMA_BOT QR" class="w-36 h-36 rounded-2xl border-2 border-slate-700 group-hover:border-blue-500 transition shadow-md">
                         <span class="mt-2 text-sm font-mono font-bold text-blue-400 group-hover:underline">@AKULAMAMA_BOT</span>
                     </a>
                 </div>
 
                 <div class="border-t border-slate-800 my-6"></div>
-                <a href="/" class="block text-center text-sm text-slate-400 hover:text-white transition">← На головну (для гостей)</a>
+                <a href="/" class="block text-center text-sm text-slate-400 hover:text-white transition" x-text="$store.i18n?.ready ? $t('status_page.back_home') : '← На головну (для гостей)'">← На головну (для гостей)</a>
             </div>
         </template>
 
         <!-- Перегляд статусу -->
         <template x-if="ticketNumber">
             <div>
-                <p class="text-slate-400 text-sm font-semibold uppercase tracking-wider">Ваш номер у черзі</p>
+                <p class="text-slate-400 text-sm font-semibold uppercase tracking-wider" x-text="$store.i18n?.ready ? $t('status_page.your_number') : 'Ваш номер у черзі'">Ваш номер у черзі</p>
 
                 <!-- Ticket Number Row with Centered Flanking Navigation Buttons -->
                 <div class="flex items-center justify-between my-3 px-2">
-                    <button @click="loadTicket(Number(ticketNumber) - 1)" title="Попередній талон" class="w-12 h-12 flex items-center justify-center leading-none pb-1 rounded-2xl bg-slate-700 hover:bg-blue-600 text-white font-black text-2xl transition-all shadow-lg cursor-pointer active:scale-95">
+                    <button @click="loadTicket(Number(ticketNumber) - 1)" :title="$store.i18n?.ready ? $t('status_page.prev_ticket') : 'Попередній талон'" title="Попередній талон"
+                            class="w-12 h-12 flex items-center justify-center leading-none pb-1 rounded-2xl bg-slate-700 hover:bg-blue-600 text-white font-black text-2xl transition-all shadow-lg cursor-pointer active:scale-95">
                         ‹
                     </button>
 
                     <h1 class="text-7xl font-black text-blue-400" x-text="data.ticket_number ? '#' + data.ticket_number : '#' + ticketNumber">#---</h1>
 
-                    <button @click="loadTicket(Number(ticketNumber) + 1)" title="Наступний талон"
+                    <button @click="loadTicket(Number(ticketNumber) + 1)" :title="$store.i18n?.ready ? $t('status_page.next_ticket') : 'Наступний талон'" title="Наступний талон"
                             class="w-12 h-12 flex items-center justify-center leading-none pb-1 rounded-2xl bg-slate-700 hover:bg-blue-600 text-white font-black text-2xl transition-all shadow-lg cursor-pointer active:scale-95">
                         ›
                     </button>
@@ -66,55 +71,58 @@
 
                 <!-- Плашка статусу -->
                 <div :class="{
-                        'bg-amber-500/20 text-amber-400 border border-amber-500/30': data.status === 'ЧЕКАЄ' || data.status === 'WAITING',
-                        'bg-emerald-500 text-slate-950 animate-bounce': data.status === 'ВИКЛИКАЄТЬСЯ' || data.status === 'CALLED',
-                        'bg-blue-500/20 text-blue-400 border border-blue-500/30': data.status === 'ОБСЛУГОВУЄТЬСЯ' || data.status === 'SERVED',
-                        'bg-slate-700 text-slate-400': data.status === 'СКАСОВАНО' || data.status === 'ПОВЕРНЕНО' || data.status === 'DONE'
+                        'bg-amber-500/20 text-amber-400 border border-amber-500/30': statusCode === 'WAITING',
+                        'bg-emerald-500 text-slate-950 animate-bounce': statusCode === 'CALLING',
+                        'bg-blue-500/20 text-blue-400 border border-blue-500/30': statusCode === 'SERVED',
+                        'bg-slate-700 text-slate-400': statusCode === 'CANCELLED' || statusCode === 'RETURNED' || statusCode === 'NOT_FOUND'
                      }"
                      class="my-6 p-4 rounded-2xl font-black text-2xl tracking-wide uppercase transition-all">
-                    <span x-text="data.status || 'Завантаження...'"></span>
+                    <span x-text="statusLabel"></span>
                 </div>
 
                 <!-- Картка деталей (показуємо, коли талон очікує) -->
-                <template x-if="data.status === 'ЧЕКАЄ' || data.status === 'WAITING'">
+                <template x-if="statusCode === 'WAITING'">
                     <div class="space-y-3 bg-slate-900/60 p-4 rounded-2xl border border-slate-700/50 text-left">
                         <div class="flex justify-between text-sm">
-                            <span class="text-slate-400">Людей перед вами:</span>
-                            <span class="font-bold text-white text-base" x-text="data.position_in_queue + ' груп(и)'"></span>
+                            <span class="text-slate-400" x-text="$store.i18n?.ready ? $t('status_page.people_ahead') : 'Людей перед вами:'">Людей перед вами:</span>
+                            <span class="font-bold text-white text-base" x-text="$store.i18n?.ready ? $t('status_page.groups_count', { count: data.position_in_queue }) : (data.position_in_queue + ' груп(и)')"></span>
                         </div>
                         <div class="flex justify-between text-sm border-t border-slate-800 pt-2">
-                            <span class="text-slate-400">Орієнтовний час:</span>
-                            <span class="font-bold text-amber-400 text-base" x-text="'~' + data.estimated_wait_minutes + ' хв'"></span>
+                            <span class="text-slate-400" x-text="$store.i18n?.ready ? $t('status_page.eta_label') : 'Орієнтовний час:'">Орієнтовний час:</span>
+                            <span class="font-bold text-amber-400 text-base" x-text="$store.i18n?.ready ? $t('status_page.eta_value', { minutes: data.estimated_wait_minutes }) : ('~' + data.estimated_wait_minutes + ' хв')"></span>
                         </div>
                         <div class="flex justify-between text-sm border-t border-slate-800 pt-2">
-                            <span class="text-slate-400">Розмір(и):</span>
+                            <span class="text-slate-400" x-text="$store.i18n?.ready ? $t('status_page.sizes_label') : 'Розмір(и):'">Розмір(и):</span>
                             <span class="font-bold text-slate-200" x-text="formatSizesSummary(data.shoe_sizes)"></span>
                         </div>
                     </div>
                 </template>
 
                 <!-- Заклик до дії при виклику -->
-                <template x-if="data.status === 'ВИКЛИКАЄТЬСЯ' || data.status === 'CALLED'">
+                <template x-if="statusCode === 'CALLING'">
                     <div class="bg-emerald-900/50 border border-emerald-500/60 p-5 rounded-2xl text-emerald-200 text-center space-y-3" x-data="{ get phase() { return getSessionPhase(data, now) } }">
                         <div class="text-3xl">⛸️</div>
                         <div>
-                            <p class="font-bold text-lg text-white">Ваша черга підійшла!</p>
-                            <p class="text-sm">Підійдіть, будь ласка, до <strong>Каси 2</strong> для отримання ковзанів.
+                            <p class="font-bold text-lg text-white" x-text="$store.i18n?.ready ? $t('status_page.calling_title') : 'Ваша черга підійшла!'">Ваша черга підійшла!</p>
+                            <p class="text-sm">
+                                <span x-text="$store.i18n?.ready ? $t('status_page.calling_body_prefix') : 'Підійдіть, будь ласка, до '">Підійдіть, будь ласка, до </span>
+                                <strong x-text="$store.i18n?.ready ? $t('status_page.calling_cashier') : 'Каси 2'">Каси 2</strong>
+                                <span x-text="$store.i18n?.ready ? $t('status_page.calling_body_suffix') : ' для отримання ковзанів.'"> для отримання ковзанів.</span>
                             </p>
                         </div>
                         <template x-if="phase">
                             <div class="bg-slate-950/60 rounded-xl py-2 px-3 font-mono">
-                                <span class="text-xs uppercase tracking-wider block" :class="phase.overdue ? 'text-red-400' : 'text-emerald-300'" x-text="phase.overdue ? 'Час очікування вийшов' : 'Час на підхід до каси'"></span>
+                                <span class="text-xs uppercase tracking-wider block" :class="phase.overdue ? 'text-red-400' : 'text-emerald-300'" x-text="phase.overdue ? ($store.i18n?.ready ? $t('status_page.calling_timeout') : 'Час очікування вийшов') : ($store.i18n?.ready ? $t('status_page.calling_approach_timer') : 'Час на підхід до каси')"></span>
                                 <span class="text-2xl font-black" :class="phase.overdue ? 'text-red-400 animate-pulse' : 'text-white'" x-text="(phase.overdue ? '+' : '') + phase.time"></span>
                             </div>
                         </template>
                         <div class="border-t border-emerald-500/30 pt-3 text-left space-y-2 text-sm">
                             <div class="flex justify-between">
-                                <span class="text-emerald-300/80">Тривалість:</span>
-                                <span class="font-bold text-white font-mono" x-text="(data.duration_minutes || '—') + ' хв'"></span>
+                                <span class="text-emerald-300/80" x-text="$store.i18n?.ready ? $t('status_page.duration_label') : 'Тривалість:'">Тривалість:</span>
+                                <span class="font-bold text-white font-mono" x-text="$store.i18n?.ready ? $t('common.minutes_short', { minutes: data.duration_minutes || '—' }) : ((data.duration_minutes || '—') + ' хв')"></span>
                             </div>
                             <div class="flex justify-between">
-                                <span class="text-emerald-300/80">Розмір(и):</span>
+                                <span class="text-emerald-300/80" x-text="$store.i18n?.ready ? $t('status_page.sizes_label') : 'Розмір(и):'">Розмір(и):</span>
                                 <span class="font-bold text-white font-mono" x-text="formatSizesSummary(data.shoe_sizes)"></span>
                             </div>
                         </div>
@@ -122,11 +130,12 @@
                 </template>
 
                 <!-- Картка для На льоду (Обслуговуються) у точній копії плитки з табло -->
-                <template x-if="data.status === 'ОБСЛУГОВУЄТЬСЯ' || data.status === 'SERVED'">
-                    <div class="border rounded-2xl p-4 text-center flex flex-col justify-between transition shadow-xl" x-data="{ get phase() { return getSessionPhase(data, now) } }" :class="isOverdue(data.session_end, data, now) ? 'bg-red-950/80 border-red-500 animate-pulse' : (phase?.phase === 'LACING' ? 'bg-teal-950/80 border-teal-500/60' : 'bg-blue-950/80 border-blue-500/50')">
+                <template x-if="statusCode === 'SERVED'">
+                    <div class="border rounded-2xl p-4 text-center flex flex-col justify-between transition shadow-xl" x-data="{ get phase() { return getSessionPhase(data, now) } }"
+                         :class="isOverdue(data.session_end, data, now) ? 'bg-red-950/80 border-red-500 animate-pulse' : (phase?.phase === 'LACING' ? 'bg-teal-950/80 border-teal-500/60' : 'bg-blue-950/80 border-blue-500/50')">
                         <div>
-                            <div class="text-xs text-gray-300 font-mono mb-1 uppercase tracking-wider">Інформація сеансу</div>
-                            <div class="text-xs text-gray-200 font-mono break-words" x-text="'Розмір(и): ' + formatSizesSummary(data.shoe_sizes)"></div>
+                            <div class="text-xs text-gray-300 font-mono mb-1 uppercase tracking-wider" x-text="$store.i18n?.ready ? $t('status_page.ice_title') : 'Інформація сеансу'">Інформація сеансу</div>
+                            <div class="text-xs text-gray-200 font-mono break-words" x-text="$store.i18n?.ready ? $t('status_page.ice_sizes', { sizes: formatSizesSummary(data.shoe_sizes) }) : ('Розмір(и): ' + formatSizesSummary(data.shoe_sizes))"></div>
                         </div>
                         <div class="mt-4 pt-3 border-t border-gray-700/60 font-mono">
                             <template x-if="phase && phase.phase === 'LACING'">
@@ -134,18 +143,18 @@
                                     <span class="text-3xl font-bold tracking-tight block text-teal-300" x-text="phase.time"></span>
                                     <span class="text-xs uppercase tracking-wider block mt-0.5 font-bold text-teal-400">
                                         <span x-text="phase.label"></span>
-                                        <template x-if="phase.canSkip"><span> (далі <span x-text="data.duration_minutes"></span> хв на льоду)</span></template>
+                                        <template x-if="phase.canSkip"><span x-text="$store.i18n?.ready ? $t('status_page.ice_lacing_next', { minutes: data.duration_minutes }) : (' (далі ' + data.duration_minutes + ' хв на льоду)')"></span></template>
                                     </span>
                                 </div>
                             </template>
                             <template x-if="(!phase || phase.phase !== 'LACING') && data.session_end">
                                 <div>
                                     <span class="text-3xl font-bold tracking-tight block" :class="isOverdue(data.session_end, data, now) ? 'text-red-400' : 'text-blue-200'" x-text="getRemainingTime(data.session_end, data, now)"></span>
-                                    <span class="text-xs uppercase tracking-wider block mt-0.5 font-bold" :class="isOverdue(data.session_end, data, now) ? 'text-red-400' : 'text-gray-400'" x-text="isOverdue(data.session_end, data, now) ? 'Час вийшов!' : 'залишилось на льоду'"></span>
+                                    <span class="text-xs uppercase tracking-wider block mt-0.5 font-bold" :class="isOverdue(data.session_end, data, now) ? 'text-red-400' : 'text-gray-400'" x-text="isOverdue(data.session_end, data, now) ? ($store.i18n?.ready ? $t('status_page.ice_time_expired') : 'Час вийшов!') : ($store.i18n?.ready ? $t('status_page.ice_remaining') : 'залишилось на льоду')"></span>
                                 </div>
                             </template>
                             <template x-if="!data.session_end">
-                                <span class="text-sm text-gray-300" x-text="'Тривалість: ' + (data.duration_minutes || '—') + ' хв'"></span>
+                                <span class="text-sm text-gray-300" x-text="$store.i18n?.ready ? $t('status_page.ice_duration', { minutes: data.duration_minutes || '—' }) : ('Тривалість: ' + (data.duration_minutes || '—') + ' хв')"></span>
                             </template>
                         </div>
                     </div>
@@ -153,22 +162,25 @@
 
                 <!-- Telegram Bot QR Footer Widget (Ticket Status View) -->
                 <div class="mt-6 pt-4 border-t border-slate-700/50 bg-slate-900/40 p-3 rounded-2xl">
-                    <p class="text-xs text-slate-400 mb-2">Стежте за статусом у Telegram:</p>
+                    <p class="text-xs text-slate-400 mb-2" x-text="$store.i18n?.ready ? $t('status_page.tg_watch_prompt') : 'Стежте за статусом у Telegram:'">Стежте за статусом у Telegram:</p>
                     <a href="https://t.me/AKULAMAMA_BOT" target="_blank" class="inline-block">
-                        <img src="/static/brand/akulamama_bot_qr.jpg" alt="@AKULAMAMA_BOT QR" class="w-28 h-28 mx-auto rounded-xl border border-slate-700 hover:border-blue-500 transition shadow">
+                        <img src="/static/brand/akulamama_bot_qr.jpg" :alt="$store.i18n?.ready ? $t('status_page.bot_qr_alt') : '@AKULAMAMA_BOT QR'" alt="@AKULAMAMA_BOT QR" class="w-28 h-28 mx-auto rounded-xl border border-slate-700 hover:border-blue-500 transition shadow">
                     </a>
                     <a href="https://t.me/AKULAMAMA_BOT" target="_blank" class="block mt-1 text-xs font-mono font-bold text-blue-400 hover:underline">@AKULAMAMA_BOT</a>
                 </div>
 
                 <div class="mt-6 pt-4 border-t border-slate-700/50">
-                    <button @click="resetTicket()" class="text-xs text-slate-400 hover:text-white underline">Ввести інший номер талона</button>
+                    <button @click="resetTicket()" class="text-xs text-slate-400 hover:text-white underline" x-text="$store.i18n?.ready ? $t('status_page.change_ticket') : 'Ввести інший номер талона'">Ввести інший номер талона</button>
                     <div class="border-t border-slate-800 my-6"></div>
-                    <a href="/" class="block text-center text-sm text-slate-400 hover:text-white transition">← На головну (для гостей)</a>
+                    <a href="/" class="block text-center text-sm text-slate-400 hover:text-white transition" x-text="$store.i18n?.ready ? $t('status_page.back_home') : '← На головну (для гостей)'">← На головну (для гостей)</a>
                 </div>
             </div>
         </template>
     </div>
 </main>
-<footer class="ak-footer"><span>© Акула Мама · Ковзанка</span><span>Час для руху. Місце для вражень.</span></footer>
+<footer class="ak-footer" x-data>
+    <span x-text="$store.i18n?.ready ? $t('layout.footer_copyright') : '© Акула Мама · Ковзанка'">© Акула Мама · Ковзанка</span>
+    <span x-text="$store.i18n?.ready ? $t('layout.footer_tagline') : 'Час для руху. Місце для вражень.'">Час для руху. Місце для вражень.</span>
+</footer>
 </body>
 </html>

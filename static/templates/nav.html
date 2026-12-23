@@ -1,24 +1,30 @@
 <style>
     .ak-nav-short {display: inline;}
     .ak-nav-full {display: none;}
-    @media (min-width: 640px) {
-        .ak-nav-short {display: none;}
-        .ak-nav-full {display: inline;}
-    }
+    @media (min-width: 640px) {  .ak-nav-short {display: none;}  .ak-nav-full {display: inline;}  }
+    .ak-lang-toggle {display: inline-flex;align-items: center;gap: 6px;white-space: nowrap;padding: 10px 12px;border: 1px solid transparent;border-radius: 30px;background: transparent;color: var(--ak-muted);font-size: 12px;font-weight: 600;cursor: pointer;transition: .2s;}
+    .ak-lang-toggle:hover {color: var(--ak-aqua);background: #ffffff0a;border-color: var(--ak-line);}
 </style>
-<nav class="ak-nav" aria-label="Головна навігація">
-    <a href="/">Головна</a>
-    {% if is_admin or is_kasa1 or is_kasa2%}<a href="/staff">Персонал</a>{% endif %}
-    {% if is_admin or is_kasa1 %}<a href="/kasa1">Реєстрація</a>{% endif %}
-    {% if is_admin or is_kasa2 %}<a href="/kasa2">Видача</a>{% endif %}
-    {% if not (is_admin or is_kasa1 or is_kasa2) %}<a href="/status">Мій талон</a>{% endif %}
+<nav class="ak-nav" x-data :aria-label="$store.i18n?.ready ? $t('nav.aria_label') : 'Головна навігація'">
+    <a href="/" x-text="$store.i18n?.ready ? $t('nav.home') : 'Головна'">Головна</a>
+    {% if is_admin or is_kasa1 or is_kasa2%}<a href="/staff" x-text="$store.i18n?.ready ? $t('nav.staff') : 'Персонал'">Персонал</a>{% endif %}
+    {% if is_admin or is_kasa1 %}<a href="/kasa1" x-text="$store.i18n?.ready ? $t('nav.register') : 'Реєстрація'">Реєстрація</a>{% endif %}
+    {% if is_admin or is_kasa2 %}<a href="/kasa2" x-text="$store.i18n?.ready ? $t('nav.issue') : 'Видача'">Видача</a>{% endif %}
+    {% if not (is_admin or is_kasa1 or is_kasa2) %}<a href="/status" x-text="$store.i18n?.ready ? $t('nav.my_ticket') : 'Мій талон'">Мій талон</a>{% endif %}
     {% if is_admin or is_kasa1 or is_kasa2%}<a href="/inventory" class="ak-nav-inventory">
-    <span class="ak-nav-short">Н-ть ковзанів</span>
-    <span class="ak-nav-full">Наявність ковзанів</span>
-    </a>{% endif %}
-    {% if is_admin or is_kasa1 or is_kasa2 %}<a href="/stats">Статистика</a>{% endif %}
-    <a href="/display">Табло</a>
-    {% if is_admin %}<a href="/docs">API</a>{% endif %}
-    {% if is_admin %}<a href="/db">БД</a>{% endif %}
-    {% if is_admin or is_kasa1 or is_kasa2 %}<a href="/logout">Вихід</a>{% endif %}
+    <span class="ak-nav-short" x-text="$store.i18n?.ready ? $t('nav.inventory_short') : 'Н-ть ковзанів'">Н-ть ковзанів</span>
+    <span class="ak-nav-full" x-text="$store.i18n?.ready ? $t('nav.inventory_full') : 'Наявність ковзанів'">Наявність ковзанів</span>
+</a>{% endif %}
+    {% if is_admin or is_kasa1 or is_kasa2 %}<a href="/stats" x-text="$store.i18n?.ready ? $t('nav.stats') : 'Статистика'">Статистика</a>{% endif %}
+    <a href="/display" x-text="$store.i18n?.ready ? $t('nav.display') : 'Табло'">Табло</a>
+    {% if is_admin %}<a href="/docs" x-text="$store.i18n?.ready ? $t('nav.api') : 'API'">API</a>{% endif %}
+    {% if is_admin %}<a href="/db" x-text="$store.i18n?.ready ? $t('nav.db') : 'БД'">БД</a>{% endif %}
+    {% if is_admin or is_kasa1 or is_kasa2 %}<a href="/logout" x-text="$store.i18n?.ready ? $t('nav.logout') : 'Вихід'">Вихід</a>{% endif %}
+    <template x-if="$store.i18n">
+        <button type="button" class="ak-lang-toggle" @click="$store.i18n.toggleLocale()"
+                :aria-label="($store.i18n.locale || 'uk') === 'uk' ? ($store.i18n.ready ? $t('nav.lang_toggle_to_en') : 'Switch language to English') : ($store.i18n.ready ? $t('nav.lang_toggle_to_uk') : 'Перемкнути мову на українську')">
+            <span aria-hidden="true">🌐</span>
+            <span x-text="($store.i18n.locale || 'uk') === 'uk' ? ($store.i18n.ready ? $t('nav.lang_label_en') : 'EN') : ($store.i18n.ready ? $t('nav.lang_label_uk') : 'УКР')">EN</span>
+        </button>
+    </template>
 </nav>

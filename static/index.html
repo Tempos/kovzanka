@@ -1,19 +1,22 @@
 <!DOCTYPE html>
-<html lang="uk">
+<html lang="uk" x-data :lang="$store.i18n?.locale || 'uk'">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <link rel="icon" href="/static/brand/logo-small-white.png" type="image/png">
     <link rel="shortcut icon" href="/static/brand/logo-small-white.png" type="image/png">
-    <title>Ковзанка — Акула Мама</title>
+    <title x-text="$store.i18n?.ready ? $t('home.title') : 'Ковзанка — Акула Мама'">Ковзанка — Акула Мама</title>
     <link rel="stylesheet" href="/static/css/akulamama.css">
     <script src="/static/js/i18n.js"></script>
     <script defer src="/static/js/alpine.js"></script>
     <script defer src="/static/js/akulamama.js"></script>
 </head>
-<body class="ak-site ak-home">
+<body class="ak-site ak-home" x-data>
 <header class="ak-header">
-    <a href="/" class="ak-logo" aria-label="Акула Мама — головна"><img src="/static/brand/logo.png" alt="Акула Мама"><span>Ковзанка</span></a>
+    <a href="/" class="ak-logo" :aria-label="$store.i18n?.ready ? $t('layout.brand_logo_aria') : 'Акула Мама — головна'" aria-label="Акула Мама — головна">
+        <img src="/static/brand/logo.png" :alt="$store.i18n?.ready ? $t('layout.brand_logo_alt') : 'Акула Мама'" alt="Акула Мама">
+        <span x-text="$store.i18n?.ready ? $t('layout.brand_name') : 'Ковзанка'">Ковзанка</span>
+    </a>
     {% include "templates/nav.html" %}
 <!--     <button type="button" -->
 <!--             x-data -->
@@ -27,10 +30,16 @@
 <main class="ak-page">
     <section class="ak-hero" aria-labelledby="hero-title">
         <div>
-            <div class="ak-eyebrow">Спортивно-розважальний комплекс</div>
-            <h1 id="hero-title">Зустрінемось<br>на <em>ковзанці.</em></h1>
-            <p>Більше руху, більше усмішок. Перевіряйте свій талон, стежте за чергою та насолоджуйтеся кожною хвилиною на льоду.</p>
-            <a href="/status" class="ak-primary"><span>Відстежити свій талон </span><span aria-hidden="true">↗</span></a>
+            <div class="ak-eyebrow" x-text="$store.i18n?.ready ? $t('home.eyebrow') : 'Спортивно-розважальний комплекс'">Спортивно-розважальний комплекс</div>
+            <h1 id="hero-title">
+                <span x-text="$store.i18n?.ready ? $t('home.hero_title_prefix') : 'Зустрінемось'">Зустрінемось</span><br>
+                <span x-text="$store.i18n?.ready ? $t('home.hero_title_line2') : 'на '">на </span><em x-text="$store.i18n?.ready ? $t('home.hero_title_em') : 'ковзанці.'">ковзанці.</em>
+            </h1>
+            <p x-text="$store.i18n?.ready ? $t('home.hero_subtitle') : 'Більше руху, більше усмішок. Перевіряйте свій талон, стежте за чергою та насолоджуйтеся кожною хвилиною на льоду.'">Більше руху, більше усмішок. Перевіряйте свій талон, стежте за чергою та насолоджуйтеся кожною хвилиною на льоду.</p>
+            <a href="/status" class="ak-primary">
+                <span x-text="$store.i18n?.ready ? $t('home.cta_track') : 'Відстежити свій талон'">Відстежити свій талон</span>
+                <span aria-hidden="true">↗</span>
+            </a>
         </div>
         <div class="ak-art" aria-hidden="true">
             <svg viewBox="0 0 280 280" fill="none">
@@ -42,11 +51,14 @@
                 <circle cx="63" cy="107" r="4" fill="#ef83aa"/>
                 <path d="m61 232 138 0" stroke="#92d9df" stroke-opacity=".25" stroke-linecap="round"/>
             </svg>
-            <span class="ak-art-caption">Акула Мама · Час на лід</span></div>
+            <span class="ak-art-caption" x-text="$store.i18n?.ready ? $t('home.art_caption') : 'Акула Мама · Час на лід'">Акула Мама · Час на лід</span>
+        </div>
     </section>
     <section aria-labelledby="nav-title">
-        <div class="ak-section-heading"><h2 id="nav-title">Усе для вашого сеансу</h2>
-            <span>Оберіть потрібний розділ</span></div>
+        <div class="ak-section-heading">
+            <h2 id="nav-title" x-text="$store.i18n?.ready ? $t('home.section_title') : 'Усе для вашого сеансу'">Усе для вашого сеансу</h2>
+            <span x-text="$store.i18n?.ready ? $t('home.section_subtitle') : 'Оберіть потрібний розділ'">Оберіть потрібний розділ</span>
+        </div>
         <div class="ak-cards">
             <a href="/status" class="ak-nav-card ak-feature">
                 <div class="ak-card-top">
@@ -55,8 +67,8 @@
                         <path d="M15 5v3m0 3v2m0 3v3"/>
                     </svg>
                 </div>
-                <h3>Мій талон</h3>
-                <p>Перевіряйте свій номер і дізнавайтеся, коли ваша черга.</p>
+                <h3 x-text="$store.i18n?.ready ? $t('home.card_ticket_title') : 'Мій талон'">Мій талон</h3>
+                <p x-text="$store.i18n?.ready ? $t('home.card_ticket_desc') : 'Перевіряйте свій номер і дізнавайтеся, коли ваша черга.'">Перевіряйте свій номер і дізнавайтеся, коли ваша черга.</p>
                 <span class="ak-card-arrow" aria-hidden="true">↗</span>
             </a>
 
@@ -67,8 +79,8 @@
                         <path d="M8 22h8m-4-4v4M6 8h3m3 0h6M6 13h3m3 0h6"/>
                     </svg>
                 </div>
-                <h3>Табло для гостей</h3>
-                <p>Слідкуйте за чергою та запрошеннями на видачу ковзанів.</p>
+                <h3 x-text="$store.i18n?.ready ? $t('home.card_display_title') : 'Табло для гостей'">Табло для гостей</h3>
+                <p x-text="$store.i18n?.ready ? $t('home.card_display_desc') : 'Слідкуйте за чергою та запрошеннями на видачу ковзанів.'">Слідкуйте за чергою та запрошеннями на видачу ковзанів.</p>
                 <span class="ak-card-arrow" aria-hidden="true">↗</span>
             </a>
 
@@ -81,12 +93,12 @@
                 </div>
                 <div style="display:flex;align-items:flex-start;flex:1;min-width:0;padding-right:calc(clamp(104px,28vw,160px) + 14px)">
                     <div style="min-width:0;flex:1">
-                        <h3 style="margin:0 0 8px">Telegram-бот</h3>
-                        <p style="margin:0;padding-right:0;max-width:none;line-height:1.7">Сповіщення про чергу та сеанс у боті.</p>
+                        <h3 style="margin:0 0 8px" x-text="$store.i18n?.ready ? $t('home.card_bot_title') : 'Telegram-бот'">Telegram-бот</h3>
+                        <p style="margin:0;padding-right:0;max-width:none;line-height:1.7" x-text="$store.i18n?.ready ? $t('home.card_bot_desc') : 'Сповіщення про чергу та сеанс у боті.'">Сповіщення про чергу та сеанс у боті.</p>
                     </div>
                 </div>
                 <div style="position:absolute;right:26px;top:50%;transform:translateY(-50%);width:clamp(104px,28vw,160px);height:clamp(104px,28vw,160px);overflow:hidden;border-radius:12px;background:#fff;box-shadow:0 10px 24px rgba(0,0,0,.25)">
-                    <img src="/static/brand/akulamama_bot_qr.jpg" alt="QR-код @AKULAMAMA_BOT" style="width:100%;height:100%;object-fit:cover;transform:scale(1.35);transform-origin:50% 46%;display:block">
+                    <img src="/static/brand/akulamama_bot_qr.jpg" :alt="$store.i18n?.ready ? $t('home.card_bot_qr_alt') : 'QR-код @AKULAMAMA_BOT'" alt="QR-код @AKULAMAMA_BOT" style="width:100%;height:100%;object-fit:cover;transform:scale(1.35);transform-origin:50% 46%;display:block">
                 </div>
                 <span class="ak-card-arrow" aria-hidden="true">↗</span>
             </a>
@@ -94,8 +106,8 @@
     </section>
 </main>
 <footer class="ak-footer ak-home-footer">
-    <span>© Акула Мама · Ковзанка</span>
-    <nav class="ak-social" aria-label="Соціальні мережі та контакти">
+    <span x-text="$store.i18n?.ready ? $t('layout.footer_copyright') : '© Акула Мама · Ковзанка'">© Акула Мама · Ковзанка</span>
+    <nav class="ak-social" :aria-label="$store.i18n?.ready ? $t('home.social_aria') : 'Соціальні мережі та контакти'" aria-label="Соціальні мережі та контакти">
         <ul class="aside-social">
             <li>
                 <a href="https://www.facebook.com/profile.php?id=61577377145611" target="_blank" rel="noopener noreferrer" aria-label="Facebook">
@@ -114,7 +126,7 @@
                 </a>
             </li>
             <li>
-                <a href="mailto:akulamamasheptytskyi@gmail.com" aria-label="Написати на електронну пошту">
+                <a href="mailto:akulamamasheptytskyi@gmail.com" :aria-label="$store.i18n?.ready ? $t('home.social_email_aria') : 'Написати на електронну пошту'" aria-label="Написати на електронну пошту">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <rect x="3" y="5" width="18" height="14" rx="2"/>
                         <path d="m4 7 8 6 8-6"/>
@@ -122,7 +134,7 @@
                 </a>
             </li>
             <li>
-                <a href="tel:+380979690099" aria-label="Зателефонувати за номером +380 97 969 00 99">
+                <a href="tel:+380979690099" :aria-label="$store.i18n?.ready ? $t('home.social_phone_aria') : 'Зателефонувати за номером +380 97 969 00 99'" aria-label="Зателефонувати за номером +380 97 969 00 99">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <rect x="7" y="3" width="10" height="18" rx="2"/>
                         <path d="M11 17h2"/>

@@ -6,6 +6,8 @@ function displayApp() {
         if (saved !== null) initialDynamic = saved === "true"
     } catch (e) {}
 
+    const normalizeStatus = (status) => String(status || "").trim().toUpperCase()
+
     return {
         ...queueMixin(),
         ...wsSyncMixin(),
@@ -23,9 +25,15 @@ function displayApp() {
         get autoHideEmpty() { return this.dynamicBlocks },
 
         // --- COMPUTED PROPERTIES ---
-        get callingItems() { return this.queue.filter(item => item.status === "ВИКЛИКАЄТЬСЯ") },
-        get waitingItems() { return this.queue.filter(item => item.status === "ЧЕКАЄ") },
-        get servedItems() { return this.queue.filter(item => item.status === "ОБСЛУГОВУЄТЬСЯ") },
+        get callingItems() {
+            return this.queue.filter(item => ["ВИКЛИКАЄТЬСЯ", "CALLING", "CALLED"].includes(normalizeStatus(item.status)))
+        },
+        get waitingItems() {
+            return this.queue.filter(item => ["ЧЕКАЄ", "WAITING"].includes(normalizeStatus(item.status)))
+        },
+        get servedItems() {
+            return this.queue.filter(item => ["ОБСЛУГОВУЄТЬСЯ", "SERVED"].includes(normalizeStatus(item.status)))
+        },
         get wsStatus() { return getWsStatus(this.wsConnected) },
 
         get showCalling() {

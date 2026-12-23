@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -40,21 +38,12 @@ def load_catalog(locale: str) -> dict[str, Any]:
 
 
 def resolve_locale(request: Request) -> str:
-    # 1. Explicit query parameter (?lang=en)
-    from_query = normalize_locale(request.query_params.get("lang"))
-    if from_query:
+    if from_query := normalize_locale(request.query_params.get("lang")):
         return from_query
-
-    # 2. Saved cookie
-    from_cookie = normalize_locale(request.cookies.get(LOCALE_COOKIE_NAME))
-    if from_cookie:
+    if from_cookie := normalize_locale(request.cookies.get(LOCALE_COOKIE_NAME)):
         return from_cookie
-
-    # 3. Browser Accept-Language header
-    from_header = normalize_locale(request.headers.get("accept-language"))
-    if from_header:
+    if from_header := normalize_locale(request.headers.get("accept-language")):
         return from_header
-
     return DEFAULT_LOCALE
 
 
