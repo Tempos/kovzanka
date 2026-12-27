@@ -330,10 +330,7 @@ def _build_size_analysis(
 
 
 def build_statistics(
-    db: Session,
-    period: PeriodKey = "today",
-    date_from: str | None = None,
-    date_to: str | None = None,
+    db: Session, period: PeriodKey = "today", date_from: str | None = None, date_to: str | None = None
 ) -> dict:
     now_utc = datetime.now(timezone.utc)
     now_kyiv = now_utc.astimezone(KYIV_TZ)
@@ -407,6 +404,7 @@ def build_statistics(
         series.extend(
             {
                 "label": label,
+                "date": None,
                 "tickets": by_hour[label]["tickets"],
                 "guests": by_hour[label]["guests"],
             }
