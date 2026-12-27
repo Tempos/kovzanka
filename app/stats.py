@@ -429,6 +429,7 @@ def build_statistics(
             series.append(
                 {
                     "label": short_label,
+                    "date": day_key,
                     "tickets": by_day[day_key]["tickets"],
                     "guests": by_day[day_key]["guests"],
                 }

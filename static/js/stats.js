@@ -98,6 +98,20 @@ function statsApp() {
             if (this.specificDate) { return true }
             return Boolean(this.dateFrom && this.dateTo && this.dateFrom === this.dateTo)
         },
+        get isMultiYearChart() {
+            if (this.period === "all" && !this.hasCustomDateFilter) { return true }
+            const range = this.effectiveDateRange
+            if (range.from && range.to && range.from.slice(0, 4) !== range.to.slice(0, 4)) {return true}
+            const years = new Set()
+            for (const pt of (this.stats?.series || [])) {
+                if (!pt || typeof pt !== "object") continue
+                const rawYear = pt.year
+                    ?? (typeof pt.date === "string" ? pt.date.slice(0, 4) : null)
+                    ?? (typeof pt.iso_date === "string" ? pt.iso_date.slice(0, 4) : null)
+                if (rawYear && /^\d{4}$/.test(String(rawYear))) {years.add(String(rawYear))}
+            }
+            return years.size > 1
+        },
 
         toggleCustomDatePanel() {this.customDateOpen = !this.customDateOpen},
         selectPresetPeriod(preset) {
@@ -159,6 +173,7 @@ function statsApp() {
         extractSeriesIsoDate(point) {
             if (!point || typeof point !== "object") return null
 
+            const explicitYear = (point.year && /^\d{4}$/.test(String(point.year).trim())) ? String(point.year).trim() : null
             const candidates = [point.date, point.iso_date, point.day, point.label]
             for (const raw of candidates) {
                 if (!raw) continue
@@ -172,17 +187,15 @@ function statsApp() {
                     const [, day, month, year] = dmyFullMatch
                     return `${year}-${month}-${day}`
                 }
-            }
 
-            // Fallback for short DD.MM labels only when no explicit date/year exists
-            const label = String(point.label || "").trim()
-            const dmyShortMatch = label.match(/^(\d{2})\.(\d{2})$/)
-            if (dmyShortMatch && !this.hasCustomDateFilter && (this.period === "7d" || this.period === "30d")) {
-                const [, day, month] = dmyShortMatch
-                const year = this.inferYearForMonthDay(month, day)
-                return `${year}-${month}-${day}`
+                const dmMatch = str.match(/^(\d{2})\.(\d{2})$/)
+                if (dmMatch) {
+                    const [, day, month] = dmMatch
+                    const year = explicitYear || (!this.isMultiYearChart ? this.inferYearForMonthDay(month, day) : null)
+                    if (!year) return null
+                    return `${year}-${month}-${day}`
+                }
             }
-
             return null
         },
 
@@ -213,11 +226,15 @@ function statsApp() {
         parseTicketIsoDate(createdAtStr) {
             if (!createdAtStr) return null
             if (/^\d{4}-\d{2}-\d{2}/.test(createdAtStr)) {return createdAtStr.slice(0, 10)}
+            const fullMatch = String(createdAtStr).match(/^(\d{2})\.(\d{2})\.(\d{4})/)
+            if (fullMatch) {
+                const [, day, month, year] = fullMatch
+                return `${year}-${month}-${day}`
+            }
             const match = String(createdAtStr).match(/^(\d{2})\.(\d{2})/)
             if (!match) return null
-            const day = match[1]
-            const month = match[2]
-            const year = new Date().getFullYear()
+            const [, day, month] = match
+            const year = this.inferYearForMonthDay(month, day)
             return `${year}-${month}-${day}`
         },
 
