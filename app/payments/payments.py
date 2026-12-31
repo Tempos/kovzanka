@@ -89,11 +89,15 @@ class MockGateway:
     Sign webhook payloads with HMAC-SHA256 using PAYMENT_WEBHOOK_SECRET.
     """
 
-    provider = PaymentProvider.LIQPAY
-
-    def __init__(self, webhook_secret: str, base_url: str = "http://localhost:8000") -> None:
+    def __init__(
+        self,
+        webhook_secret: str,
+        base_url: str = "http://localhost:8000",
+        provider: PaymentProvider = PaymentProvider.MONOBANK,
+    ) -> None:
         if not webhook_secret:
             raise PaymentError("PAYMENT_WEBHOOK_SECRET must be configured for MockGateway")
+        self.provider = provider
         self._webhook_secret = webhook_secret.encode("utf-8")
         self._base_url = base_url.rstrip("/")
 
@@ -176,18 +180,27 @@ class MockGateway:
 def get_payment_gateway(provider: PaymentProvider) -> PaymentGateway:
     """Factory for resolving a configured gateway instance."""
     if provider == PaymentProvider.MONOBANK:
-        if not os.getenv("MONOBANK_TOKEN"):
-            raise PaymentError("Monobank gateway is not configured (MONOBANK_TOKEN missing)")
-        from app.payments.monobank import MonobankGateway
+        if os.getenv("MONOBANK_TOKEN"):
+            from app.payments.monobank import MonobankGateway
 
-        return MonobankGateway()
+            return MonobankGateway()
+    elif provider == PaymentProvider.LIQPAY:
+        if os.getenv("LIQPAY_PUBLIC_KEY") and os.getenv("LIQPAY_PRIVATE_KEY"):
+            from app.payments.liqpay import LiqPayGateway
+
+            return LiqPayGateway()
+    elif provider == PaymentProvider.PORTMONE:
+        if os.getenv("PORTMONE_PAYEE_ID"):
+            from app.payments.portmone import PortmoneGateway
+
+            return PortmoneGateway()
 
     if os.getenv("ALLOW_MOCK_PAYMENT_GATEWAY", "").lower() in {"1", "true", "yes"}:
-        secret = os.getenv("PAYMENT_WEBHOOK_SECRET", "")
-        if not secret:
+        if not (secret := os.getenv("PAYMENT_WEBHOOK_SECRET", "")):
             raise PaymentError("PAYMENT_WEBHOOK_SECRET is required when mock gateway is enabled")
         base_url = os.getenv("APP_BASE_URL", "http://localhost:8000")
-        return MockGateway(webhook_secret=secret, base_url=base_url)
+        return MockGateway(webhook_secret=secret, base_url=base_url, provider=provider)
+
     raise PaymentError(f"Online checkout gateway not configured for provider: {provider.value}")
 
 

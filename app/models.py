@@ -31,6 +31,7 @@ def _default_ticket_day() -> str:
 class Base(DeclarativeBase):
     pass
 
+
 class InventoryItem(Base):
     __tablename__ = "inventory_items"
 
@@ -39,6 +40,7 @@ class InventoryItem(Base):
     category = Column(String(32), nullable=False, default="figure")
     total_stock = Column(Integer, nullable=False, default=0)
     maintenance_count = Column(Integer, nullable=False, default=0)
+
 
 class User(Base):
     __tablename__ = "users"
@@ -119,6 +121,7 @@ class PaymentProvider(str, enum.Enum):
     STRIPE = "stripe"
     LIQPAY = "liqpay"
     MONOBANK = "monobank"
+    PORTMONE = "portmone"
     CASH = "cash"
     POS_TERMINAL = "pos_terminal"
 

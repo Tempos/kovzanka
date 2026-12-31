@@ -15,7 +15,6 @@ from fastapi.staticfiles import StaticFiles
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from sqlalchemy import inspect, text
-from sqlalchemy.exc import OperationalError
 
 from app.api import auth, db_admin, inventory, pages, payments, queue, status
 from app.api.auth import get_password_hash
@@ -58,229 +57,29 @@ def _build_payment_service() -> PaymentService:
     )
 
 
-def _is_missing_mysql_index_error(exc: OperationalError) -> bool:
-    orig = getattr(exc, "orig", None)
-    args = getattr(orig, "args", None) or getattr(exc, "args", ())
-    if args and args[0] == 1091:
-        return True
-    msg = str(exc).lower()
-    return "1091" in msg or ("check that column/key exists" in msg and "drop" in msg)
-
-
-def _drop_mysql_ticket_number_unique_indexes(conn) -> bool:
-    if not (db_name := conn.execute(text("SELECT DATABASE()")).scalar()):
-        return False
-
-    rows = conn.execute(
-        text(
-            """
-            SELECT DISTINCT s.INDEX_NAME
-            FROM information_schema.STATISTICS s
-            LEFT JOIN information_schema.TABLE_CONSTRAINTS tc
-                ON tc.TABLE_SCHEMA = s.TABLE_SCHEMA
-                AND tc.TABLE_NAME = s.TABLE_NAME
-                AND tc.CONSTRAINT_NAME = s.INDEX_NAME
-                AND tc.CONSTRAINT_TYPE = 'UNIQUE'
-            WHERE s.TABLE_SCHEMA = :db_name
-              AND s.TABLE_NAME = 'queue'
-              AND s.COLUMN_NAME = 'ticket_number'
-              AND s.NON_UNIQUE = 0
-              AND s.INDEX_NAME != 'PRIMARY'
-            """
-        ),
-        {"db_name": db_name},
-    ).fetchall()
-
-    dropped = False
-    for (idx_name,) in rows:
-        safe_idx = idx_name.replace("`", "``")
-        try:
-            conn.execute(text(f"ALTER TABLE `queue` DROP INDEX `{safe_idx}`;"))
-            print(f"[DB MIGRATION] Видалено унікальний індекс queue.{safe_idx} для щоденного скидання номерів.")
-            dropped = True
-        except OperationalError as exc:
-            if _is_missing_mysql_index_error(exc):
-                print(f"[DB MIGRATION] Унікальний індекс queue.{safe_idx} вже видалено іншим процесом.")
-            else:
-                raise
-    return dropped
-
-
-def _sqlite_queue_has_unique_ticket_number(conn, inspector) -> bool:
-    unique_ticket_indexes = [
-        idx["name"]
-        for idx in inspector.get_indexes("queue")
-        if idx.get("unique") and idx.get("column_names") == ["ticket_number"]
-    ]
-    if unique_ticket_indexes:
-        return True
-
-    table_sql = conn.execute(text("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'queue';")).scalar()
-    if not table_sql:
-        return False
-
-    normalized_sql = " ".join(str(table_sql).lower().split())
-    return "ticket_number" in normalized_sql and (
-        "ticket_number integer not null unique" in normalized_sql
-        or "ticket_number integer unique" in normalized_sql
-        or "unique (ticket_number" in normalized_sql
-        or "unique(ticket_number" in normalized_sql
-    )
-
-
-def _rebuild_sqlite_queue_without_ticket_unique(conn) -> None:
-    cols = [row[1] for row in conn.execute(text("PRAGMA table_info('queue');")).fetchall()]
-    if not cols:
-        return
-
-    quoted_cols = ", ".join(f'"{c.replace(chr(34), chr(34) * 2)}"' for c in cols)
-    create_sql = """
-    CREATE TABLE "queue_new" (
-        id INTEGER NOT NULL PRIMARY KEY,
-        ticket_day VARCHAR(10),
-        ticket_number INTEGER NOT NULL,
-        tracking_token VARCHAR(64) NOT NULL UNIQUE,
-        phone TEXT,
-        people_count INTEGER NOT NULL,
-        shoe_sizes JSON NOT NULL,
-        comment TEXT,
-        status VARCHAR(15) NOT NULL,
-        issue_status VARCHAR(64),
-        issue_note TEXT,
-        called_at DATETIME,
-        created_at DATETIME NOT NULL,
-        returned_at DATETIME,
-        duration_minutes INTEGER NOT NULL,
-        overtime_stopped_at DATETIME,
-        session_start DATETIME,
-        session_end DATETIME,
-        telegram_chat_id VARCHAR(64),
-        reminder_sent BOOLEAN NOT NULL,
-        locale VARCHAR(8) DEFAULT 'uk'
-    );
-    """
-
-    conn.execute(text("PRAGMA foreign_keys = OFF;"))
-    try:
-        conn.execute(text('DROP TABLE IF EXISTS "queue_new";'))
-        conn.execute(text(create_sql))
-        conn.execute(text(f'INSERT INTO "queue_new" ({quoted_cols}) SELECT {quoted_cols} FROM "queue";'))
-        conn.execute(text('DROP TABLE "queue";'))
-        conn.execute(text('ALTER TABLE "queue_new" RENAME TO "queue";'))
-    finally:
-        conn.execute(text("PRAGMA foreign_keys = ON;"))
-
-    print("[DB MIGRATION] Пересоздано таблицю SQLite queue без UNIQUE на ticket_number.")
-
-
-def _ensure_queue_ticket_indexes(conn, inspector, is_mysql: bool) -> None:
-    existing_indexes = {idx.get("name"): idx for idx in inspector.get_indexes("queue")}
-
-    if "ix_queue_ticket_number" not in existing_indexes:
-        if is_mysql:
-            conn.execute(text("CREATE INDEX `ix_queue_ticket_number` ON `queue` (`ticket_number`);"))
-        else:
-            conn.execute(text('CREATE INDEX "ix_queue_ticket_number" ON "queue" ("ticket_number");'))
-        print("[DB MIGRATION] Додано індекс ix_queue_ticket_number до таблиці queue.")
-
-    if "ix_queue_created_at_ticket_number" not in existing_indexes:
-        if is_mysql:
-            conn.execute(
-                text("CREATE INDEX `ix_queue_created_at_ticket_number` ON `queue` (`created_at`, `ticket_number`);")
-            )
-        else:
-            conn.execute(
-                text('CREATE INDEX "ix_queue_created_at_ticket_number" ON "queue" ("created_at", "ticket_number");')
-            )
-        print("[DB MIGRATION] Додано індекс ix_queue_created_at_ticket_number до таблиці queue.")
-
-    if "ticket_day" in {c["name"] for c in inspector.get_columns("queue")}:
-        if "ix_queue_ticket_day_number" not in existing_indexes:
-            if is_mysql:
-                conn.execute(
-                    text("CREATE INDEX `ix_queue_ticket_day_number` ON `queue` (`ticket_day`, `ticket_number`);")
-                )
-            else:
-                conn.execute(
-                    text('CREATE INDEX "ix_queue_ticket_day_number" ON "queue" ("ticket_day", "ticket_number");')
-                )
-            print("[DB MIGRATION] Додано індекс ix_queue_ticket_day_number до таблиці queue.")
-
-
 def ensure_columns():
     inspector = inspect(engine)
-    is_mysql = engine.dialect.name == "mysql"
+    dialect = engine.dialect.name
 
-    if inspector.has_table("users"):
-        user_cols = {col["name"]: col for col in inspector.get_columns("users")}
-        with engine.begin() as conn:
-            if "password_hash" in user_cols and "password" not in user_cols:
-                if is_mysql:
-                    conn.execute(text("ALTER TABLE users CHANGE COLUMN password_hash password VARCHAR(255) NOT NULL;"))
-                else:
-                    conn.execute(text("ALTER TABLE users RENAME COLUMN password_hash TO password;"))
-                print("[DB MIGRATION] Перейменовано колонку users.password_hash на users.password.")
-            elif is_mysql and (pwd_col := user_cols.get("password")):
-                col_len = getattr(pwd_col.get("type"), "length", None)
-                if col_len is not None and col_len < 255:
-                    conn.execute(text("ALTER TABLE users MODIFY COLUMN password VARCHAR(255) NOT NULL;"))
-                    print("[DB MIGRATION] Розширено колонку users.password до VARCHAR(255) (MySQL).")
+    if not inspector.has_table("payments"):
+        return
 
-    if inspector.has_table("queue"):
-        queue_cols = {col["name"]: col for col in inspector.get_columns("queue")}
-        with engine.begin() as conn:
-            if "ticket_day" not in queue_cols:
-                conn.execute(text("ALTER TABLE queue ADD COLUMN ticket_day VARCHAR(10) DEFAULT NULL;"))
-                print("[DB MIGRATION] Додано колонку ticket_day до таблиці queue.")
-
-            if "issue_status" not in queue_cols:
-                conn.execute(text("ALTER TABLE queue ADD COLUMN issue_status VARCHAR(64) DEFAULT NULL;"))
-                print("[DB MIGRATION] Додано колонку issue_status до таблиці queue.")
-
-            if "issue_note" not in queue_cols:
-                conn.execute(text("ALTER TABLE queue ADD COLUMN issue_note TEXT DEFAULT NULL;"))
-                print("[DB MIGRATION] Додано колонку issue_note до таблиці queue.")
-
-            if "reminder_sent" not in queue_cols:
-                default_sql = "BOOLEAN NOT NULL DEFAULT 0" if not is_mysql else "TINYINT(1) NOT NULL DEFAULT 0"
-                conn.execute(text(f"ALTER TABLE queue ADD COLUMN reminder_sent {default_sql};"))
-                print("[DB MIGRATION] Додано колонку reminder_sent до таблиці queue.")
-
-            if "returned_at" not in queue_cols:
-                dt_sql = "DATETIME" if not is_mysql else "DATETIME(6)"
-                conn.execute(text(f"ALTER TABLE queue ADD COLUMN returned_at {dt_sql} DEFAULT NULL;"))
-                print("[DB MIGRATION] Додано колонку returned_at до таблиці queue.")
-
-            if "locale" not in queue_cols:
-                conn.execute(text("ALTER TABLE queue ADD COLUMN locale VARCHAR(8) DEFAULT 'uk';"))
-                print("[DB MIGRATION] Додано колонку locale до таблиці queue.")
-
-            if is_mysql and (phone_col := queue_cols.get("phone")):
-                is_nullable = (
-                    phone_col["nullable"] if isinstance(phone_col, dict) else getattr(phone_col, "nullable", True)
+    with engine.begin() as conn:
+        if dialect == "mysql":
+            payment_cols = {col["name"]: col for col in inspector.get_columns("payments")}
+            provider_col = payment_cols.get("provider")
+            col_type_str = str(provider_col.get("type", "")).lower() if provider_col else ""
+            if "enum" in col_type_str and "portmone" not in col_type_str:
+                conn.execute(
+                    text(
+                        "ALTER TABLE payments MODIFY COLUMN provider "
+                        "ENUM('stripe', 'liqpay', 'monobank', 'portmone', 'cash', 'pos_terminal') NOT NULL;"
+                    )
                 )
-                if not is_nullable:
-                    conn.execute(text("ALTER TABLE queue MODIFY COLUMN phone TEXT NULL;"))
-                    print("[DB MIGRATION] Знято NOT NULL з колонки queue.phone (MySQL).")
-
-            if is_mysql:
-                _drop_mysql_ticket_number_unique_indexes(conn)
-            elif _sqlite_queue_has_unique_ticket_number(conn, inspector):
-                _rebuild_sqlite_queue_without_ticket_unique(conn)
-
-            conn.execute(
-                text(
-                    """
-                    UPDATE queue
-                    SET ticket_day = COALESCE(NULLIF(ticket_day, ''), DATE(created_at))
-                    WHERE ticket_day IS NULL OR ticket_day = '';
-                    """
-                )
-            )
-
-        refreshed_inspector = inspect(engine)
-        with engine.begin() as conn:
-            _ensure_queue_ticket_indexes(conn, refreshed_inspector, is_mysql)
+                print("[DB MIGRATION] Додано 'portmone' до enum payments.provider (MySQL).")
+        elif dialect == "postgresql":
+            conn.execute(text("ALTER TYPE payment_provider ADD VALUE IF NOT EXISTS 'portmone';"))
+            print("[DB MIGRATION] Додано 'portmone' до enum payment_provider (PostgreSQL).")
 
 
 def init_default_users(db: SessionLocal):
