@@ -117,7 +117,7 @@ class UpdateTicketRequest(BaseModel):
 
 class CheckoutCreateRequest(BaseModel):
     ticket_id: int = Field(..., gt=0)
-    provider: PaymentProvider = PaymentProvider.LIQPAY
+    provider: PaymentProvider = PaymentProvider.MONOBANK
     return_url: str = Field(..., min_length=1, max_length=2048)
     cancel_url: str = Field(..., min_length=1, max_length=2048)
     description: str | None = Field(default=None, max_length=255)
